@@ -1,14 +1,16 @@
-﻿import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarBlank, CaretDown, CheckSquare, Compass, DotsThree, FolderOpen, Gear, House, Kanban, MagnifyingGlass, Moon, Plus, Sun, X } from '@phosphor-icons/react'
+import { CalendarBlank, CheckSquare, Compass, DotsThree, FolderOpen, Gear, House, Kanban, MagnifyingGlass, Moon, Plus, Sun, X } from '@phosphor-icons/react'
 import { CalendarPage, DashboardPage, DiscoverPage, NotFoundPage, ProjectsPage, SettingsPage, TasksPage } from './pages/Pages'
 import { calendarEvents, initialTasks, navItems, projects as initialProjects } from './data/mockData'
 import type { CalendarEvent, Project, Task } from './types'
 
 const navIcons = { House, CheckSquare, Kanban, CalendarBlank, Compass } as const
 const mobileItems = [
-  { label: 'Home', path: '/', icon: House }, { label: 'Tasks', path: '/tasks', icon: CheckSquare },
-  { label: 'Calendar', path: '/calendar', icon: CalendarBlank }, { label: 'Projects', path: '/projects', icon: Kanban },
+  { label: 'Home', path: '/', icon: House },
+  { label: 'Tasks', path: '/tasks', icon: CheckSquare },
+  { label: 'Calendar', path: '/calendar', icon: CalendarBlank },
+  { label: 'Projects', path: '/projects', icon: Kanban },
 ]
 const pageNames: Record<string, string> = { '/': 'Dashboard', '/tasks': 'Tasks', '/projects': 'Projects', '/calendar': 'Calendar', '/discover': 'Discover', '/settings': 'Settings' }
 
@@ -20,36 +22,165 @@ export default function App() {
   const [compact, setCompact] = useState(false)
   const [suggestions, setSuggestions] = useState(true)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [moreClosing, setMoreClosing] = useState(false)
+  const moreCloseTimer = useRef<number | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [searchClosing, setSearchClosing] = useState(false)
+  const searchCloseTimer = useRef<number | null>(null)
   const [query, setQuery] = useState('')
-  const location = useLocation(); const navigate = useNavigate()
+  const location = useLocation()
+  const previousPath = useRef(location.pathname)
+  const navigate = useNavigate()
   const pageTitle = pageNames[location.pathname] ?? 'Not found'
   const actualTheme = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme
-  useEffect(() => { document.documentElement.dataset.theme = actualTheme; localStorage.setItem('kuru-theme', theme) }, [actualTheme, theme])
-  useEffect(() => { setMoreOpen(false); setSearchOpen(false) }, [location.pathname])
+  const searchResults = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    if (!term) return { tasks: [], projects: [] }
+    return {
+      tasks: tasks.filter((task) => task.title.toLowerCase().includes(term)),
+      projects: projects.filter((project) => project.name.toLowerCase().includes(term)),
+    }
+  }, [projects, query, tasks])
+  const closeMore = useCallback(() => {
+    if (moreCloseTimer.current !== null) return
+    setMoreClosing(true)
+    moreCloseTimer.current = window.setTimeout(() => {
+      setMoreOpen(false)
+      setMoreClosing(false)
+      moreCloseTimer.current = null
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
+  }, [])
+  const openSearch = useCallback(() => {
+    if (searchCloseTimer.current !== null) window.clearTimeout(searchCloseTimer.current)
+    searchCloseTimer.current = null
+    setSearchClosing(false)
+    setQuery('')
+    setSearchOpen(true)
+  }, [])
+  const closeSearch = useCallback(() => {
+    if (searchCloseTimer.current !== null) return
+    setSearchClosing(true)
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180
+    searchCloseTimer.current = window.setTimeout(() => {
+      setSearchOpen(false)
+      setSearchClosing(false)
+      searchCloseTimer.current = null
+    }, delay)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = actualTheme
+    localStorage.setItem('kuru-theme', theme)
+  }, [actualTheme, theme])
+
+  useEffect(() => {
+    if (previousPath.current === location.pathname) return
+    previousPath.current = location.pathname
+    if (searchOpen) closeSearch()
+  }, [closeSearch, location.pathname, searchOpen])
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        if (moreOpen) {
+          closeMore()
+          const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180
+          window.setTimeout(openSearch, delay)
+        } else {
+          openSearch()
+        }
+      }
+    }
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
+  }, [closeMore, moreOpen, openSearch])
+
+  useEffect(() => {
+    if (!searchOpen && !moreOpen) return
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const dialog = document.querySelector<HTMLElement>(searchOpen ? '.search-modal' : '.mobile-more-sheet')
+    const firstControl = dialog?.querySelector<HTMLElement>(searchOpen ? 'input' : 'button, a[href]')
+    firstControl?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (searchOpen) closeSearch()
+        if (moreOpen) closeMore()
+        return
+      }
+      if (event.key !== 'Tab' || !dialog) return
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]'))
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { window.removeEventListener('keydown', onKeyDown); if (previousFocus?.isConnected) previousFocus.focus() }
+  }, [closeMore, closeSearch, moreOpen, searchOpen])
+
   const toggleTask = (id: string) => setTasks((current) => current.map((task) => task.id === id ? { ...task, done: !task.done } : task))
   const addTask = (task: Omit<Task, 'id' | 'done'>) => setTasks((current) => [{ ...task, id: `task-${Date.now()}`, done: false }, ...current])
+  const updateTask = (id: string, updates: Omit<Task, 'id' | 'done'>) => setTasks((current) => current.map((task) => task.id === id ? { ...task, ...updates } : task))
   const addProject = (project: Omit<Project, 'id'>) => setProjects((current) => [...current, { ...project, id: `project-${Date.now()}` }])
   const addEvent = (event: Omit<CalendarEvent, 'id'>) => setEvents((current) => [...current, { ...event, id: `event-${Date.now()}` }])
-  const pageProps = { tasks, projects, events, onToggleTask: toggleTask, onAddTask: addTask, onAddProject: addProject, onAddEvent: addEvent, onTheme: setTheme, theme, compact, setCompact, suggestions, setSuggestions }
-  const openQuickAdd = () => navigate('/tasks', { state: { quickAdd: true } })
+  const pageProps = { tasks, projects, events, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onAddProject: addProject, onAddEvent: addEvent, onTheme: setTheme, theme, compact, setCompact, suggestions, setSuggestions }
+  const openQuickAdd = () => { if (moreOpen) closeMore(); navigate('/tasks', { state: { quickAdd: true } }) }
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
-    <aside className="sidebar">
-      <NavLink to="/" className="brand"><span className="brand-mark">K</span><span className="brand-name">kuru</span></NavLink>
-      <div className="workspace-switcher"><span className="workspace-avatar">A</span><span><strong>Alexâ€™s space</strong><small>Personal workspace</small></span><CaretDown size={14}/></div>
-      <div className="nav-label">WORKSPACE</div>
-      <nav className="desktop-nav" aria-label="Main navigation">{navItems.map(({ label, path, icon }) => { const Icon = navIcons[icon as keyof typeof navIcons]; return <NavLink end={path === '/'} to={path} key={path} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><Icon size={19} weight="regular"/><span>{label}</span>{label === 'Tasks' && <span className="nav-count">{tasks.filter((task) => !task.done).length}</span>}</NavLink> })}</nav>
-      <div className="sidebar-spacer"/><div className="sidebar-footer"><div className="sidebar-tip"><div className="tip-symbol"><span>âœ³</span></div><p>Small steps add up.</p><span className="caption-5">Youâ€™re doing just fine.</span></div><NavLink to="/settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><Gear size={19}/><span>Settings</span></NavLink><div className="profile-row"><div className="profile-avatar">A</div><div className="profile-name"><strong>Alex Morgan</strong><small>Local workspace</small></div><button className="icon-btn" aria-label="Profile menu"><DotsThree size={20}/></button></div></div>
+    <aside className="sidebar" aria-label="Workspace sidebar">
+      <div className="sidebar-brand-row">
+        <NavLink to="/" className="brand" aria-label="KURU home"><span className="brand-mark">K</span><span className="brand-name">kuru</span><span className="brand-signal" aria-hidden="true" /></NavLink>
+      </div>
+      <div className="workspace-switcher">
+        <span className="workspace-avatar">A</span><span className="workspace-copy"><strong>Alex’s space</strong><small>Personal workspace</small></span>
+      </div>
+      <nav className="desktop-nav" aria-label="Main navigation">
+        <span className="nav-label">Workspace</span>
+        {navItems.map(({ label, path, icon }) => {
+          const Icon = navIcons[icon as keyof typeof navIcons]
+          return <NavLink end={path === '/'} to={path} key={path} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <Icon size={19} weight="regular" /><span>{label}</span>{label === 'Tasks' && <span className="nav-count">{tasks.filter((task) => !task.done).length}</span>}
+          </NavLink>
+        })}
+      </nav>
+      <div className="sidebar-lower">
+        <div className="sidebar-quote"><span className="quote-mark">✳</span><p>Small steps add up.</p><small>You’re doing just fine.</small></div>
+        <NavLink to="/settings" className={({ isActive }) => `nav-link secondary-nav-link ${isActive ? 'active' : ''}`}><Gear size={19} /><span>Settings</span></NavLink>
+        <div className="profile-row"><div className="profile-avatar">A</div><div className="profile-name"><strong>Alex Morgan</strong><small>Local workspace</small></div><span className="profile-status" aria-label="Local workspace" /></div>
+      </div>
     </aside>
-    <main className="main-area" id="main-content">
-      <header className="topbar"><div className="topbar-title"><span className="breadcrumb-root">Workspace</span><span className="breadcrumb-separator">/</span><span>{pageTitle}</span></div><div className="topbar-actions"><button className="date-chip"><CalendarBlank size={15}/><span>Wed, Dec 2</span></button><button className="icon-btn top-search" aria-label="Search workspace" onClick={() => setSearchOpen(true)}><MagnifyingGlass size={18}/></button><span className="topbar-divider"/><button className="icon-btn theme-toggle" aria-label={`Switch to ${actualTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(actualTheme === 'dark' ? 'light' : 'dark')}>{actualTheme === 'dark' ? <Sun size={18}/> : <Moon size={18}/>}</button><button className="top-avatar" aria-label="Alex Morgan">A</button></div></header>
-      <div className="content-wrap"><Routes><Route path="/" element={<DashboardPage {...pageProps}/>} /><Route path="/tasks" element={<TasksPage {...pageProps}/>} /><Route path="/projects" element={<ProjectsPage {...pageProps}/>} /><Route path="/calendar" element={<CalendarPage {...pageProps}/>} /><Route path="/discover" element={<DiscoverPage/>}/><Route path="/settings" element={<SettingsPage {...pageProps}/>} /><Route path="*" element={<NotFoundPage/>}/></Routes></div>
-      <footer className="app-footer"><span>Â© 2026 KURU</span><span>Made for your everyday</span></footer>
+
+    <main className="main-area" id="main-content" tabIndex={-1}>
+      <header className="topbar">
+        <div className="topbar-title"><span className="breadcrumb-root">Workspace</span><span className="breadcrumb-separator">/</span><span className="current-page-title">{pageTitle}</span></div>
+        <div className="topbar-actions">
+          <button className="date-chip" onClick={() => navigate('/calendar')} aria-label="Open calendar for Wednesday, December 2"><CalendarBlank size={16} /><span>Wed, Dec 2</span></button>
+          <button className="global-search-trigger" onClick={openSearch} aria-label="Search workspace"><MagnifyingGlass size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
+          <span className="topbar-divider" />
+          <button className="icon-btn theme-toggle" aria-label={`Switch to ${actualTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(actualTheme === 'dark' ? 'light' : 'dark')}>{actualTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <span className="top-avatar" aria-label="Alex Morgan">A</span>
+        </div>
+      </header>
+      <div className="content-wrap"><div className="page-transition" key={location.pathname}><Routes>
+        <Route path="/" element={<DashboardPage {...pageProps} />} />
+        <Route path="/tasks" element={<TasksPage {...pageProps} />} />
+        <Route path="/projects" element={<ProjectsPage {...pageProps} />} />
+        <Route path="/calendar" element={<CalendarPage {...pageProps} />} />
+        <Route path="/discover" element={<DiscoverPage />} />
+        <Route path="/settings" element={<SettingsPage {...pageProps} />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes></div></div>
+      <footer className="app-footer"><span>© 2026 KURU</span><span>Made for your everyday</span></footer>
     </main>
-    <nav className="mobile-nav" aria-label="Mobile navigation">{mobileItems.map(({ label, path, icon: Icon }) => <NavLink end={path === '/'} to={path} key={path} className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}><Icon size={20}/><span>{label}</span></NavLink>)}<button className={`mobile-nav-item ${moreOpen ? 'active' : ''}`} onClick={() => setMoreOpen((value) => !value)} aria-expanded={moreOpen} aria-label="More navigation"><DotsThree size={21}/><span>More</span></button></nav>
-    {moreOpen && <><button className="mobile-more-dismiss" aria-label="Close menu" onClick={() => setMoreOpen(false)}/><section className="mobile-more-sheet" aria-label="More pages"><div className="sheet-grip"/><div className="sheet-heading"><h2 className="title-2">More</h2><button className="icon-btn" aria-label="Close menu" onClick={() => setMoreOpen(false)}><X size={19}/></button></div><NavLink to="/discover" className="sheet-link"><Compass size={19}/>Discover<small>Ideas and useful reads</small></NavLink><NavLink to="/settings" className="sheet-link"><Gear size={19}/>Settings<small>Make this space yours</small></NavLink><button className="sheet-link" onClick={openQuickAdd}><Plus size={19}/>Quick add<small>Create a new task</small></button></section></>}
-    {searchOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchOpen(false) }}><section className="modal search-modal" role="dialog" aria-modal="true" aria-label="Search KURU"><div className="global-search"><MagnifyingGlass size={19}/><input autoFocus placeholder="Search tasks and projectsâ€¦" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setSearchOpen(false) }}/><button className="icon-btn" onClick={() => setSearchOpen(false)} aria-label="Close search"><X size={19}/></button></div>{query && <div className="search-results">{tasks.filter((task) => task.title.toLowerCase().includes(query.toLowerCase())).map((task) => <button key={task.id} onClick={() => { setSearchOpen(false); navigate('/tasks') }}><CheckSquare size={17}/><span>{task.title}</span><small>Task</small></button>)}{projects.filter((project) => project.name.toLowerCase().includes(query.toLowerCase())).map((project) => <button key={project.id} onClick={() => { setSearchOpen(false); navigate('/projects') }}><FolderOpen size={17}/><span>{project.name}</span><small>Project</small></button>)}</div>}{query && !tasks.some((task) => task.title.toLowerCase().includes(query.toLowerCase())) && !projects.some((project) => project.name.toLowerCase().includes(query.toLowerCase())) && <p className="search-empty">No matching tasks or projects.</p>}</section></div>}
+
+    <nav className="mobile-nav" aria-label="Mobile navigation">{mobileItems.map(({ label, path, icon: Icon }) => <NavLink end={path === '/'} to={path} key={path} className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}><Icon size={20} /><span>{label}</span></NavLink>)}<button className={`mobile-nav-item ${moreOpen || location.pathname === '/discover' || location.pathname === '/settings' ? 'active' : ''}`} onClick={() => { if (moreOpen) closeMore(); else { setMoreClosing(false); setMoreOpen(true) } }} aria-expanded={moreOpen} aria-label="More navigation"><DotsThree size={21} /><span>More</span></button></nav>
+
+    {moreOpen && <><button className={`mobile-more-dismiss ${moreClosing ? 'is-closing' : ''}`} aria-label="Close menu" onClick={closeMore} /><section className={`mobile-more-sheet ${moreClosing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="More pages"><div className="sheet-grip" /><div className="sheet-heading"><div><span className="eyebrow">KURU WORKSPACE</span><h2 className="title-2">More</h2></div><button className="icon-btn" aria-label="Close menu" onClick={closeMore}><X size={19} /></button></div><NavLink to="/discover" className="sheet-link" onClick={closeMore}><Compass size={19} /><span>Discover<small>Ideas and useful reads</small></span></NavLink><NavLink to="/settings" className="sheet-link" onClick={closeMore}><Gear size={19} /><span>Settings<small>Make this space yours</small></span></NavLink><button className="sheet-link" onClick={openQuickAdd}><Plus size={19} /><span>Quick add<small>Create a new task</small></span></button></section></>}
+
+    {searchOpen && <div className={`modal-backdrop search-backdrop ${searchClosing ? 'is-closing' : ''}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSearch() }}><section className={`modal search-modal ${searchClosing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Search KURU"><div className="global-search"><MagnifyingGlass size={19} /><input aria-label="Search tasks and projects" placeholder="Search tasks and projects" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>ESC</kbd><button className="icon-btn" onClick={closeSearch} aria-label="Close search"><X size={19} /></button></div><div className="search-results">{searchResults.tasks.map((task) => <button key={task.id} onClick={() => { closeSearch(); navigate('/tasks') }}><CheckSquare size={17} /><span>{task.title}</span><small>Task</small></button>)}{searchResults.projects.map((project) => <button key={project.id} onClick={() => { closeSearch(); navigate('/projects') }}><FolderOpen size={17} /><span>{project.name}</span><small>Project</small></button>)}{query && !searchResults.tasks.length && !searchResults.projects.length && <p className="search-empty">No matching tasks or projects.</p>}{!query && <p className="search-empty">Search your tasks and projects</p>}</div><div className="search-hint"><span>Navigate your workspace</span><span><kbd>ESC</kbd> to close</span></div></section></div>}
   </div>
 }
