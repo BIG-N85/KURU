@@ -15,6 +15,17 @@
   </head>
   <body>
     <div id="root"></div>
+    <script type="module">
+      const routeParameter = new URLSearchParams(window.location.search).get('__kuru_route')
+      if (routeParameter) {
+        const base = import.meta.env.BASE_URL
+        const appBase = new URL(base, window.location.origin)
+        const destination = new URL(routeParameter.replace(/^\/+/, ''), appBase)
+        if (destination.origin === window.location.origin && destination.pathname.startsWith(appBase.pathname)) {
+          window.history.replaceState(null, '', `${destination.pathname}${destination.search}${destination.hash}`)
+        }
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

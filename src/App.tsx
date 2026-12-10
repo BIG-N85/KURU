@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarBlank, CheckSquare, Compass, DotsThree, FolderOpen, Gear, House, Kanban, MagnifyingGlass, Moon, Plus, Sun, X } from '@phosphor-icons/react'
 import { CalendarPage, DashboardPage, DiscoverPage, NotFoundPage, ProjectsPage, SettingsPage, TasksPage } from './pages/Pages'
 import { calendarEvents, initialTasks, navItems, projects as initialProjects } from './data/mockData'
 import type { CalendarEvent, Project, Task } from './types'
+import { useAuth } from './auth/AuthContext'
+import { AuthCallbackPage, AuthPage, PasswordResetPage } from './pages/AuthPages'
 
 const navIcons = { House, CheckSquare, Kanban, CalendarBlank, Compass } as const
 const mobileItems = [
@@ -15,6 +17,7 @@ const mobileItems = [
 const pageNames: Record<string, string> = { '/': 'Dashboard', '/tasks': 'Tasks', '/projects': 'Projects', '/calendar': 'Calendar', '/discover': 'Discover', '/settings': 'Settings' }
 
 export default function App() {
+  const auth = useAuth()
   const [tasks, setTasks] = useState<Task[]>(initialTasks)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [events, setEvents] = useState<CalendarEvent[]>(calendarEvents)
@@ -32,6 +35,7 @@ export default function App() {
   const previousPath = useRef(location.pathname)
   const navigate = useNavigate()
   const pageTitle = pageNames[location.pathname] ?? 'Not found'
+  const userEmail = auth.user?.email ?? ''
   const actualTheme = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme
   const searchResults = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -126,8 +130,28 @@ export default function App() {
   const updateTask = (id: string, updates: Omit<Task, 'id' | 'done'>) => setTasks((current) => current.map((task) => task.id === id ? { ...task, ...updates } : task))
   const addProject = (project: Omit<Project, 'id'>) => setProjects((current) => [...current, { ...project, id: `project-${Date.now()}` }])
   const addEvent = (event: Omit<CalendarEvent, 'id'>) => setEvents((current) => [...current, { ...event, id: `event-${Date.now()}` }])
-  const pageProps = { tasks, projects, events, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onAddProject: addProject, onAddEvent: addEvent, onTheme: setTheme, theme, compact, setCompact, suggestions, setSuggestions }
+  const [signOutError, setSignOutError] = useState<string | null>(null)
+  const handleSignOut = async () => {
+    setSignOutError(null)
+    const error = await auth.signOut()
+    if (error) setSignOutError(error)
+  }
+  const pageProps = { tasks, projects, events, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onAddProject: addProject, onAddEvent: addEvent, onTheme: setTheme, theme, compact, setCompact, suggestions, setSuggestions, userEmail, emailVerified: Boolean(auth.user?.email_confirmed_at), onSignOut: handleSignOut, signOutError }
   const openQuickAdd = () => { if (moreOpen) closeMore(); navigate('/tasks', { state: { quickAdd: true } }) }
+
+  if (auth.isLoading) return <main className="auth-wait" aria-live="polite"><span className="auth-loading-mark" /><span>Checking your KURU session…</span></main>
+  if (location.pathname === '/auth/callback') return <AuthCallbackPage />
+  if (location.pathname === '/auth/reset-password') return <PasswordResetPage />
+  if (location.pathname === '/login' || location.pathname === '/signup' || location.pathname === '/forgot-password') {
+    if (auth.session) {
+      const requested = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from
+      const destination = requested?.pathname?.startsWith('/') ? `${requested.pathname}${requested.search ?? ''}${requested.hash ?? ''}` : '/'
+      return <Navigate to={destination} replace />
+    }
+    const mode = location.pathname === '/signup' ? 'signup' : location.pathname === '/forgot-password' ? 'forgot' : 'login'
+    return <AuthPage mode={mode} />
+  }
+  if (!auth.session) return <Navigate to="/login" state={{ from: location }} replace />
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
@@ -150,7 +174,7 @@ export default function App() {
       <div className="sidebar-lower">
         <div className="sidebar-quote"><span className="quote-mark">✳</span><p>Small steps add up.</p><small>You’re doing just fine.</small></div>
         <NavLink to="/settings" className={({ isActive }) => `nav-link secondary-nav-link ${isActive ? 'active' : ''}`}><Gear size={19} /><span>Settings</span></NavLink>
-        <div className="profile-row"><div className="profile-avatar">A</div><div className="profile-name"><strong>Alex Morgan</strong><small>Local workspace</small></div><span className="profile-status" aria-label="Local workspace" /></div>
+        <div className="profile-row"><div className="profile-avatar">{userEmail.slice(0, 1).toUpperCase()}</div><div className="profile-name"><strong>{userEmail}</strong><small>Supabase account</small></div><span className="profile-status" aria-label="Signed in" /></div>
       </div>
     </aside>
 
@@ -162,7 +186,7 @@ export default function App() {
           <button className="global-search-trigger" onClick={openSearch} aria-label="Search workspace"><MagnifyingGlass size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
           <span className="topbar-divider" />
           <button className="icon-btn theme-toggle" aria-label={`Switch to ${actualTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(actualTheme === 'dark' ? 'light' : 'dark')}>{actualTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <span className="top-avatar" aria-label="Alex Morgan">A</span>
+          <span className="top-avatar" aria-label={userEmail}>{userEmail.slice(0, 1).toUpperCase()}</span>
         </div>
       </header>
       <div className="content-wrap"><div className="page-transition" key={location.pathname}><Routes>

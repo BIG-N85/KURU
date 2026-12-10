@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090b10" />
+    <title>KURU</title>
+  </head>
+  <body>
+    <script>
+      const appBase = '/KURU/'
+      const relativePath = window.location.pathname.startsWith(appBase)
+        ? window.location.pathname.slice(appBase.length)
+        : window.location.pathname.replace(/^\/+/, '')
+      const requestedRoute = `/${relativePath}${window.location.search}${window.location.hash}`
+      window.location.replace(`${appBase}?__kuru_route=${encodeURIComponent(requestedRoute)}`)
+    </script>
+  </body>
+</html>

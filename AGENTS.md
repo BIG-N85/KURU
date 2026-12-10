@@ -3,11 +3,15 @@
 ## Product and stack
 - KURU is a personalized productivity and information workspace. The tagline is “Your world. One command center.”
 - Use React, TypeScript, Vite, Tailwind CSS, React Router, Phosphor icons, and Geist.
-- Keep the application local and mock driven until a later phase. Do not add Supabase, authentication, external APIs, AI services, or server persistence without a future scope change.
+- Supabase is currently used for email and password authentication only. Do not add database storage, external APIs, AI services, or server persistence without a future scope change.
 
 ## Architecture
 - Keep route level views in `src/pages`, shared UI in `src/components`, sample content in `src/data`, and shared interfaces in `src/types.ts`.
 - Keep navigation and shared state orchestration in `src/App.tsx`.
+- Keep Supabase client setup in `src/lib/supabase.ts` and session state in `src/auth/AuthContext.tsx`.
+- Keep auth screens in `src/pages/AuthPages.tsx`. Build auth redirects from `import.meta.env.BASE_URL` so the `/KURU/` GitHub Pages base is preserved.
+- Read browser credentials only from `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Never use a service role or secret key in frontend code.
+- Keep `.env.local` ignored. GitHub Pages builds receive the two Vite values from repository Actions secrets.
 - Prefer small typed components and semantic HTML. Avoid `any`, dead controls, and needless dependencies.
 - Theme preference may use local storage. Other prototype content remains in client state only.
 - Use CSS variables in `src/styles.css` for reusable colors and shared visual choices.
@@ -22,4 +26,4 @@
 - Work in this repository and preserve useful files. Do not commit or push.
 - Do not weaken system security settings or alter global settings.
 - Use `npm.cmd` if PowerShell blocks `npm.ps1`.
-- Keep future features clearly marked as planned; do not imply prototype data is saved to a server.
+- Keep future features clearly marked as planned; only authentication uses Supabase. Tasks, projects, and calendar data remain sample data in browser memory.

@@ -12,6 +12,7 @@ build/
 # Environment variables
 .env
 .env.*
+!.env.example
 
 # Operating system files
 .DS_Store

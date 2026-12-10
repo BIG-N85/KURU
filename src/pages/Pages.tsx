@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Bell, BookOpen, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Clock, Compass, FolderOpen, Lightbulb, MagnifyingGlass, Plus, Sparkle, SunHorizon } from '@phosphor-icons/react'
+import { ArrowLeft, ArrowRight, Bell, BookOpen, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Clock, Compass, FolderOpen, Lightbulb, MagnifyingGlass, Plus, SignOut, Sparkle, SunHorizon } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { CalendarEvent, Project, Task } from '../types'
@@ -20,6 +20,10 @@ type PageProps = {
   setCompact: (value: boolean) => void
   suggestions: boolean
   setSuggestions: (value: boolean) => void
+  userEmail: string
+  emailVerified: boolean
+  onSignOut: () => Promise<void>
+  signOutError: string | null
 }
 
 function TaskForm({ onSave, onClose, task }: { onSave: PageProps['onAddTask']; onClose: () => void; task?: Task }) {
@@ -166,15 +170,15 @@ export function DiscoverPage() {
   </div>
 }
 
-export function SettingsPage({ theme, onTheme, compact, setCompact, suggestions, setSuggestions }: PageProps) {
+export function SettingsPage({ theme, onTheme, compact, setCompact, suggestions, setSuggestions, userEmail, emailVerified, onSignOut, signOutError }: PageProps) {
   const [activeSection, setActiveSection] = useState('appearance')
   const sections = [{ id: 'appearance', label: 'Appearance' }, { id: 'preferences', label: 'Preferences' }, { id: 'account', label: 'Account' }, { id: 'privacy', label: 'Privacy' }]
   const jumpToSection = (id: string) => { setActiveSection(id); document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) }
   return <div className="settings-page"><div className="page-intro"><div><div className="eyebrow">MAKE THIS SPACE YOURS</div><h1 className="heading-3">Settings</h1><p className="body-6">A few ways to shape your KURU experience.</p></div></div><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections">{sections.map((section) => <button key={section.id} className={activeSection === section.id ? 'active' : ''} onClick={() => jumpToSection(section.id)} aria-current={activeSection === section.id ? 'location' : undefined}>{section.label}<ArrowRight size={14} /></button>)}</nav>
     <div className="settings-content"><section className="settings-section" id="appearance"><div className="settings-section-head"><div><span className="section-kicker">01 / PERSONALIZE</span><h2 className="title-2">Appearance</h2><p className="body-6">Choose how KURU looks on this device.</p></div><SunHorizon size={21} /></div><div className="setting-row"><div><h3 className="title-4">Theme</h3><p className="caption-2">Your choice stays on this device.</p></div><div className="segmented-control" role="group" aria-label="Choose theme">{(['light', 'dark', 'system'] as const).map((option) => <button key={option} className={theme === option ? 'active' : ''} onClick={() => onTheme(option)} aria-pressed={theme === option}>{option[0].toUpperCase() + option.slice(1)}</button>)}</div></div></section>
       <section className="settings-section" id="preferences"><div className="settings-section-head"><div><span className="section-kicker">02 / WORKFLOW</span><h2 className="title-2">Preferences</h2><p className="body-6">Tune the little details.</p></div><Bell size={21} /></div><div className="setting-row"><div><h3 className="title-4">Compact task list</h3><p className="caption-2">Show tasks with less detail.</p></div><button className={`switch ${compact ? 'on' : ''}`} role="switch" aria-checked={compact} aria-label="Compact task list" onClick={() => setCompact(!compact)}><span /></button></div><div className="setting-row"><div><h3 className="title-4">Daily suggestions</h3><p className="caption-2">Show helpful prompts on your dashboard.</p></div><button className={`switch ${suggestions ? 'on' : ''}`} role="switch" aria-checked={suggestions} aria-label="Daily suggestions" onClick={() => setSuggestions(!suggestions)}><span /></button></div></section>
-      <section className="settings-section placeholder-section" id="account"><div className="settings-section-head"><div><span className="section-kicker">03 / PLANNED</span><h2 className="title-2">Account</h2><p className="body-6">Account settings will be available in a future phase.</p></div><span className="coming-soon">PLANNED</span></div><p className="caption-2">KURU is currently a local prototype with no sign in or account storage.</p></section>
-      <section className="settings-section placeholder-section" id="privacy"><div className="settings-section-head"><div><span className="section-kicker">04 / PLANNED</span><h2 className="title-2">Privacy</h2><p className="body-6">Privacy controls are planned for a later phase.</p></div><span className="coming-soon">PLANNED</span></div><p className="caption-2">This prototype keeps your theme setting in local storage. Tasks and other sample data live in the current browser session.</p></section>
+      <section className="settings-section" id="account"><div className="settings-section-head"><div><span className="section-kicker">03 / ACCOUNT</span><h2 className="title-2">Signed in account</h2><p className="body-6">Manage the current sign in on this device.</p></div><span className="account-verified"><CheckCircle size={14} />{emailVerified ? 'Email verified' : 'Email not verified'}</span></div><div className="account-row"><div className="account-avatar">{userEmail.slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{userEmail}</strong><span>Supabase account</span></div><button className="button button-quiet account-signout" onClick={() => void onSignOut()}><SignOut size={15} />Sign out</button></div>{signOutError && <p className="account-error" role="alert">{signOutError}</p>}</section>
+      <section className="settings-section placeholder-section" id="privacy"><div className="settings-section-head"><div><span className="section-kicker">04 / PLANNED</span><h2 className="title-2">Privacy</h2><p className="body-6">Additional privacy controls are planned for a later phase.</p></div><span className="coming-soon">PLANNED</span></div><p className="caption-2">KURU uses Supabase for sign in only. Tasks, projects, and calendar items are still sample data held in browser memory.</p></section>
     </div></div></div>
 }
 
