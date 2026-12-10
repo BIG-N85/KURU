@@ -40,4 +40,4 @@ For GitHub Pages builds, add repository Actions secrets named `VITE_SUPABASE_URL
 
 Database storage, real AI, external information feeds, notifications, advanced recurring events, and deployment changes beyond the SPA fallback are not implemented.
 
-Supabase authentication configured
+Supabase authentication configured.
