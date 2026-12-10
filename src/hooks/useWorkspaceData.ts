@@ -53,7 +53,7 @@ export function useWorkspaceData(userId: string | undefined, fallbackName: strin
     ...visible.tasks.filter((task) => task.dueDate).map((task) => ({ id: `task:${task.id}`, title: task.title, date: task.dueDate as string, time: 'All day', kind: 'task' as const, color: 'amber', detail: task.project ? `Task deadline · ${task.project}` : 'Task deadline', projectId: task.projectId })),
     ...visible.milestones.filter((item) => item.dueDate).map((item) => ({ id: `milestone:${item.id}`, title: item.title, date: item.dueDate as string, time: 'All day', kind: 'milestone' as const, color: 'violet', detail: item.description, projectId: item.projectId })),
   ], [visible])
-  const toggleTask = (id: string) => { const task = visible.tasks.find((item) => item.id === id); if (task) void mutate(`task:${id}`, () => workspaceService.toggleTask(userId!, id, !task.done), task.done ? 'Task marked incomplete.' : 'Task completed.').then(() => { if (!task.done) window.dispatchEvent(new CustomEvent('kuru:gimbal-reaction', { detail: { pose: 'celebrate', message: 'Another one done!', key: `task-done:${id}` } })) }).catch(() => undefined) }
+  const toggleTask = (id: string) => { const task = visible.tasks.find((item) => item.id === id); if (task) void mutate(`task:${id}`, () => workspaceService.toggleTask(userId!, id, !task.done), task.done ? 'Task marked incomplete.' : 'Task completed.').catch(() => undefined) }
   return {
     data: visible, tasks: visible.tasks, projects: visible.projects, events: calendarItems, preferences, hasPreferences, loading: loading || Boolean(userId && owner !== userId), error, notice, reload: () => userId ? load(userId) : Promise.resolve(),
     toggleTask,
@@ -68,7 +68,7 @@ export function useWorkspaceData(userId: string | undefined, fallbackName: strin
     deleteEvent: (id: string) => mutate(`event:${id}`, () => workspaceService.deleteEvent(userId!, id), 'Event deleted.'),
     addMilestone: (input: MilestoneInput) => mutate('create-milestone', () => workspaceService.createMilestone(userId!, input), 'Milestone added.'),
     updateMilestone: (id: string, input: MilestoneInput) => mutate(`milestone:${id}`, () => workspaceService.updateMilestone(userId!, id, input), 'Milestone updated.'),
-    toggleMilestone: (id: string, isCompleted: boolean) => mutate(`milestone:${id}`, () => workspaceService.toggleMilestone(userId!, id, isCompleted), isCompleted ? 'Milestone completed.' : 'Milestone reopened.').then(() => { if (isCompleted) window.dispatchEvent(new CustomEvent('kuru:gimbal-reaction', { detail: { pose: 'celebrate', message: 'Milestone reached!', key: `milestone-done:${id}` } })) }),
+    toggleMilestone: (id: string, isCompleted: boolean) => mutate(`milestone:${id}`, () => workspaceService.toggleMilestone(userId!, id, isCompleted), isCompleted ? 'Milestone completed.' : 'Milestone reopened.'),
     deleteMilestone: (id: string) => mutate(`milestone:${id}`, () => workspaceService.deleteMilestone(userId!, id), 'Milestone deleted.'),
     setTheme: (theme: Theme) => void savePreferences({ ...preferences, theme }),
     setCompact: (compactMode: boolean) => void savePreferences({ ...preferences, compactMode }),

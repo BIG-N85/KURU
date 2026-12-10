@@ -4,13 +4,9 @@ import { CalendarBlank, CheckSquare, Compass, DotsThree, FolderOpen, Gear, House
 import { CalendarPage, DashboardPage, DiscoverPage, NotFoundPage, ProjectsPage, SettingsPage, TasksPage } from './pages/Pages'
 import { navItems } from './data/mockData'
 import type { Task } from './types'
-import type { GimbalSettings } from './types'
 import { useWorkspaceData } from './hooks/useWorkspaceData'
 import { useAuth } from './auth/AuthContext'
 import { AuthCallbackPage, AuthPage, PasswordResetPage } from './pages/AuthPages'
-import { Gimbal } from './components/Gimbal'
-import { Modal } from './components/Modal'
-import { hasSeenGimbalIntro, markGimbalIntroSeen, readGimbalSettings, writeGimbalSettings } from './gimbal/storage'
 
 const navIcons = { House, CheckSquare, Kanban, CalendarBlank, Compass } as const
 const mobileItems = [
@@ -24,11 +20,6 @@ const pageNames: Record<string, string> = { '/': 'Dashboard', '/tasks': 'Tasks',
 export default function App() {
   const auth = useAuth()
   const workspace = useWorkspaceData(auth.user?.id, auth.user?.user_metadata?.display_name || auth.user?.email?.split('@')[0] || 'Your workspace')
-  const userId = auth.user?.id
-  const [gimbalSettings, setGimbalSettings] = useState<GimbalSettings>(() => userId ? readGimbalSettings(userId) : { enabled: true, reducedMotion: false, frequency: 'balanced' })
-  const [gimbalIntroOpen, setGimbalIntroOpen] = useState(false)
-  const [gimbalDeparting, setGimbalDeparting] = useState(false)
-  const introUser = useRef<string | null>(null)
   const { tasks, projects, events, preferences } = workspace
   const theme = preferences.theme
   const compact = preferences.compactMode
@@ -47,25 +38,6 @@ export default function App() {
   const userEmail = auth.user?.email ?? ''
   const displayName = workspace.data.displayName || auth.user?.user_metadata?.display_name || userEmail.split('@')[0] || 'Your workspace'
   const actualTheme = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme
-  useEffect(() => {
-    if (!userId) { setGimbalIntroOpen(false); setGimbalDeparting(false); introUser.current = null; return }
-    setGimbalSettings(readGimbalSettings(userId))
-  }, [userId])
-
-  useEffect(() => {
-    if (!userId || workspace.loading || introUser.current === userId || hasSeenGimbalIntro(userId)) return
-    if (readGimbalSettings(userId).enabled) { introUser.current = userId; setGimbalIntroOpen(true) }
-  }, [userId, workspace.loading, gimbalSettings.enabled])
-
-  const updateGimbalSettings = (settings: GimbalSettings) => {
-    setGimbalSettings(settings)
-    if (userId) writeGimbalSettings(userId, settings)
-  }
-  const closeGimbalIntro = () => {
-    if (userId) markGimbalIntroSeen(userId)
-    setGimbalIntroOpen(false); setGimbalDeparting(true)
-    window.setTimeout(() => setGimbalDeparting(false), gimbalSettings.reducedMotion ? 0 : 900)
-  }
   const searchResults = useMemo(() => {
     const term = query.trim().toLowerCase()
     if (!term) return { tasks: [], projects: [] }
@@ -179,7 +151,7 @@ export default function App() {
       setSigningOut(false)
     }
   }
-  const pageProps = { tasks, projects, events, milestones: workspace.data.milestones, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onDeleteTask: workspace.deleteTask, onAddProject: addProject, onUpdateProject: updateProject, onDeleteProject: workspace.deleteProject, onAddEvent: addEvent, onUpdateEvent: updateEvent, onDeleteEvent: workspace.deleteEvent, onAddMilestone: workspace.addMilestone, onUpdateMilestone: workspace.updateMilestone, onToggleMilestone: workspace.toggleMilestone, onDeleteMilestone: workspace.deleteMilestone, onTheme: workspace.setTheme, theme, compact, setCompact: workspace.setCompact, suggestions, setSuggestions: workspace.setSuggestions, userEmail, displayName, emailVerified: Boolean(auth.user?.email_confirmed_at), onSignOut: handleSignOut, signOutError, gimbalSettings, onGimbalSettings: updateGimbalSettings, onReplayGimbalIntro: () => setGimbalIntroOpen(true) }
+  const pageProps = { tasks, projects, events, milestones: workspace.data.milestones, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onDeleteTask: workspace.deleteTask, onAddProject: addProject, onUpdateProject: updateProject, onDeleteProject: workspace.deleteProject, onAddEvent: addEvent, onUpdateEvent: updateEvent, onDeleteEvent: workspace.deleteEvent, onAddMilestone: workspace.addMilestone, onUpdateMilestone: workspace.updateMilestone, onToggleMilestone: workspace.toggleMilestone, onDeleteMilestone: workspace.deleteMilestone, onTheme: workspace.setTheme, theme, compact, setCompact: workspace.setCompact, suggestions, setSuggestions: workspace.setSuggestions, userEmail, displayName, emailVerified: Boolean(auth.user?.email_confirmed_at), onSignOut: handleSignOut, signOutError }
   const openQuickAdd = () => { if (moreOpen) closeMore(); navigate('/tasks', { state: { quickAdd: true } }) }
 
   if (auth.isLoading) return <main className="auth-wait" aria-live="polite"><span className="auth-loading-mark" /><span>Checking your KURU session…</span></main>
@@ -198,8 +170,6 @@ export default function App() {
   if (workspace.loading) return <main className="auth-wait" aria-live="polite"><span className="auth-loading-mark" /><span>Loading your workspace…</span></main>
 
   return <div className="app-shell">
-    <Gimbal pathname={location.pathname} settings={gimbalSettings} tasks={tasks} events={events} intro={gimbalIntroOpen ? 'enter' : gimbalDeparting ? 'exit' : undefined} />
-    {gimbalIntroOpen && gimbalSettings.enabled && <Modal title="Meet Gimbal!" onClose={closeGimbalIntro}><div className="gimbal-intro-copy"><span className="gimbal-intro-subtitle">Your little parkour companion is here.</span><p>Gimbal explores your KURU workspace, points out useful reminders, and reacts when you make progress.</p><p>You can adjust his activity and movement in Settings at any time.</p></div><div className="modal-actions"><button className="button button-primary" onClick={closeGimbalIntro}>Got it! Let’s go</button></div></Modal>}
     <a className="skip-link" href="#main-content">Skip to content</a>
     <aside className="sidebar" aria-label="Workspace sidebar">
       <div className="sidebar-brand-row">

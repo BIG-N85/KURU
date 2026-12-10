@@ -12,4 +12,3 @@ export type EventInput = { title: string; date: string; time: string; color: str
 export type Milestone = { id: string; projectId: string; title: string; description: string; dueDate: string | null; isCompleted: boolean; position: number }
 export type MilestoneInput = { projectId: string; title: string; description: string; dueDate: string | null; position: number }
 export type UserPreferences = { theme: Theme; compactMode: boolean; suggestionsEnabled: boolean }
-export type GimbalSettings = { enabled: boolean; reducedMotion: boolean; frequency: 'rare' | 'balanced' | 'frequent' }
