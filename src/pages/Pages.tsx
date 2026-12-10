@@ -1,19 +1,30 @@
-import { ArrowLeft, ArrowRight, Bell, BookOpen, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Clock, Compass, FolderOpen, Lightbulb, MagnifyingGlass, Plus, SignOut, Sparkle, SunHorizon } from '@phosphor-icons/react'
+import { ArrowLeft, ArrowRight, Bell, BookOpen, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Clock, Compass, FolderOpen, Lightbulb, MagnifyingGlass, Plus, SignOut, Sparkle, SunHorizon, Trash, PencilSimple, Flag } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import type { CalendarEvent, Project, Task } from '../types'
+import type { CalendarEvent, GimbalSettings, Milestone, Project, Task } from '../types'
 import { AddButton, EmptyState, ProjectCard, TaskRow } from '../components/Ui'
 import { Field, Modal } from '../components/Modal'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 
 type PageProps = {
   tasks: Task[]
   projects: Project[]
   events: CalendarEvent[]
   onToggleTask: (id: string) => void
-  onAddTask: (task: Omit<Task, 'id' | 'done'>) => void
-  onUpdateTask: (id: string, task: Omit<Task, 'id' | 'done'>) => void
-  onAddProject: (project: Omit<Project, 'id'>) => void
-  onAddEvent: (event: Omit<CalendarEvent, 'id'>) => void
+  onAddTask: (task: Omit<Task, 'id' | 'done'>) => Promise<void>
+  onUpdateTask: (id: string, task: Omit<Task, 'id' | 'done'>) => Promise<void>
+  onDeleteTask: (id: string) => Promise<void>
+  onAddProject: (project: Omit<Project, 'id'>) => Promise<void>
+  onUpdateProject: (id: string, project: Omit<Project, 'id'>) => Promise<void>
+  onDeleteProject: (id: string) => Promise<void>
+  onAddEvent: (event: Omit<CalendarEvent, 'id'>) => Promise<void>
+  onUpdateEvent: (id: string, event: Omit<CalendarEvent, 'id'>) => Promise<void>
+  onDeleteEvent: (id: string) => Promise<void>
+  onAddMilestone: (milestone: Omit<Milestone, 'id' | 'isCompleted'>) => Promise<void>
+  onUpdateMilestone: (id: string, milestone: Omit<Milestone, 'id' | 'isCompleted'>) => Promise<void>
+  onToggleMilestone: (id: string, completed: boolean) => Promise<void>
+  onDeleteMilestone: (id: string) => Promise<void>
+  milestones: Milestone[]
   onTheme: (theme: 'light' | 'dark' | 'system') => void
   theme: string
   compact: boolean
@@ -25,49 +36,62 @@ type PageProps = {
   emailVerified: boolean
   onSignOut: () => Promise<void>
   signOutError: string | null
+  gimbalSettings: GimbalSettings
+  onGimbalSettings: (settings: GimbalSettings) => void
+  onReplayGimbalIntro: () => void
 }
 
-function TaskForm({ onSave, onClose, task }: { onSave: PageProps['onAddTask']; onClose: () => void; task?: Task }) {
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+function TaskForm({ onSave, onClose, task, projects }: { onSave: PageProps['onAddTask']; onClose: () => void; task?: Task; projects: Project[] }) {
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const title = String(data.get('title')).trim()
     if (!title) return
-    onSave({ title, description: String(data.get('description')).trim(), priority: String(data.get('priority')) as Task['priority'], due: String(data.get('due')).trim() || 'Today', project: String(data.get('project') || '').trim() })
-    onClose()
+    setSaving(true)
+    const projectId = String(data.get('projectId') || '') || null
+    try { await onSave({ title, description: String(data.get('description')).trim(), priority: String(data.get('priority')) as Task['priority'], due: String(data.get('due')).trim(), projectId, project: projects.find((project) => project.id === projectId)?.name ?? '' }); onClose() }
+    catch { /* The workspace error banner keeps the form available for correction or retry. */ }
+    finally { setSaving(false) }
   }
-  return <Modal title={task ? 'Edit task' : 'Add a task'} onClose={onClose} onSubmit={submit} submitLabel={task ? 'Save changes' : 'Add task'}>
+  return <Modal title={task ? 'Edit task' : 'Add a task'} onClose={onClose} onSubmit={submit} submitLabel={task ? 'Save changes' : 'Add task'} busy={saving}>
     <div className="form-fields">
       <Field label="Task title"><input name="title" required autoFocus defaultValue={task?.title} placeholder="What needs to get done?" /></Field>
       <Field label="Description"><textarea name="description" rows={3} defaultValue={task?.description} placeholder="Add a little more detail" /></Field>
       <div className="field-grid"><Field label="Priority"><select name="priority" defaultValue={task?.priority ?? 'Medium'}><option>High</option><option>Medium</option><option>Low</option></select></Field><Field label="Due"><input name="due" type="date" defaultValue={task?.dueDate ?? ''} /></Field></div>
-      <Field label="Project"><input name="project" defaultValue={task?.project ?? ''} placeholder="Optional project name" /></Field>
+      <Field label="Project"><select name="projectId" defaultValue={task?.projectId ?? projects.find((project) => project.name === task?.project)?.id ?? ''}><option value="">No project</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select></Field>
     </div>
   </Modal>
 }
 
-function ProjectForm({ onSave, onClose }: { onSave: PageProps['onAddProject']; onClose: () => void }) {
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+function ProjectForm({ onSave, onClose, project }: { onSave: (project: Omit<Project, 'id'>) => Promise<void>; onClose: () => void; project?: Project }) {
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const name = String(data.get('name')).trim()
     if (!name) return
-    onSave({ name, description: String(data.get('description')).trim(), status: 'Planning', progress: 0, color: 'blue', due: String(data.get('due') || 'Set a date'), tasks: '0 tasks' })
-    onClose()
+    setSaving(true)
+    try { await onSave({ name, description: String(data.get('description')).trim(), status: String(data.get('status') || project?.status || 'Planning') as Project['status'], progress: project?.progress ?? 0, color: String(data.get('color') || project?.color || 'blue'), due: String(data.get('due') || ''), dueDate: String(data.get('due') || '') || null, tasks: project?.tasks ?? '0 tasks' }); onClose() }
+    catch { /* Keep the form open when persistence fails. */ }
+    finally { setSaving(false) }
   }
-  return <Modal title="Create a project" onClose={onClose} onSubmit={submit} submitLabel="Create project"><div className="form-fields"><Field label="Project name"><input name="name" required autoFocus placeholder="Give it a name" /></Field><Field label="Description"><textarea name="description" rows={3} placeholder="What are you working toward?" /></Field><Field label="Target date"><input name="due" type="date" /></Field></div></Modal>
+  return <Modal title={project ? 'Edit project' : 'Create a project'} onClose={onClose} onSubmit={submit} submitLabel={project ? 'Save changes' : 'Create project'} busy={saving}><div className="form-fields"><Field label="Project name"><input name="name" required autoFocus defaultValue={project?.name} placeholder="Give it a name" /></Field><Field label="Description"><textarea name="description" rows={3} defaultValue={project?.description} placeholder="What are you working toward?" /></Field><div className="field-grid"><Field label="Status"><select name="status" defaultValue={project?.status ?? 'Planning'}><option>Planning</option><option>In progress</option><option>On hold</option><option>Completed</option></select></Field><Field label="Color"><select name="color" defaultValue={project?.color ?? 'blue'}><option value="blue">Blue</option><option value="green">Green</option><option value="violet">Violet</option><option value="amber">Amber</option></select></Field></div><Field label="Target date"><input name="due" type="date" defaultValue={project?.dueDate ?? ''} /></Field></div></Modal>
 }
 
-function EventForm({ onSave, onClose, initialDate }: { onSave: PageProps['onAddEvent']; onClose: () => void; initialDate: string }) {
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+function EventForm({ onSave, onClose, initialDate, event: initialEvent, projects }: { onSave: (event: Omit<CalendarEvent, 'id'>) => Promise<void>; onClose: () => void; initialDate: string; event?: CalendarEvent; projects: Project[] }) {
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const title = String(data.get('title')).trim()
     if (!title) return
-    onSave({ title, date: String(data.get('date')), time: String(data.get('time')), kind: 'event', color: 'blue', detail: String(data.get('detail')).trim() || 'Calendar event' })
-    onClose()
+    setSaving(true)
+    try { await onSave({ title, date: String(data.get('date')), time: String(data.get('time')) || 'All day', kind: 'event', color: String(data.get('color') || 'blue'), detail: String(data.get('detail')).trim(), projectId: String(data.get('projectId') || '') || null }); onClose() }
+    catch { /* Keep the form open when persistence fails. */ }
+    finally { setSaving(false) }
   }
-  return <Modal title="Create an event" onClose={onClose} onSubmit={submit} submitLabel="Add event"><div className="form-fields"><Field label="Event name"><input name="title" required autoFocus placeholder="What is happening?" /></Field><div className="field-grid"><Field label="Date"><input name="date" type="date" defaultValue={initialDate} required /></Field><Field label="Time"><input name="time" type="time" defaultValue="15:30" required /></Field></div><Field label="Details"><input name="detail" placeholder="Location or notes" /></Field></div></Modal>
+  return <Modal title={initialEvent ? 'Edit event' : 'Create an event'} onClose={onClose} onSubmit={submit} submitLabel={initialEvent ? 'Save changes' : 'Add event'} busy={saving}><div className="form-fields"><Field label="Event name"><input name="title" required autoFocus defaultValue={initialEvent?.title} placeholder="What is happening?" /></Field><div className="field-grid"><Field label="Date"><input name="date" type="date" defaultValue={initialEvent?.date ?? initialDate} required /></Field><Field label="Time"><input name="time" defaultValue={initialEvent?.time ?? 'All day'} placeholder="3:30 PM or All day" /></Field></div><div className="field-grid"><Field label="Color"><select name="color" defaultValue={initialEvent?.color ?? 'blue'}><option value="blue">Blue</option><option value="green">Green</option><option value="violet">Violet</option><option value="amber">Amber</option></select></Field><Field label="Project"><select name="projectId" defaultValue={initialEvent?.projectId ?? ''}><option value="">No project</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select></Field></div><Field label="Details"><input name="detail" defaultValue={initialEvent?.detail} placeholder="Location or notes" /></Field></div></Modal>
 }
 
 export function DashboardPage({ tasks, projects, events, onToggleTask, onAddTask, onUpdateTask, suggestions, displayName }: PageProps) {
@@ -91,17 +115,19 @@ export function DashboardPage({ tasks, projects, events, onToggleTask, onAddTask
       {suggestions && <section className="insight-panel"><div className="insight-symbol"><SunHorizon size={18} /></div><div><span className="caption-3">A SMALL REMINDER</span><p>Make room for a real break between study sessions.</p></div></section>}
       {suggestions && <section className="info-card"><div className="info-heading"><div className="info-icon"><Lightbulb size={17} /></div><div><span className="caption-3">A GOOD THING TO KNOW</span><span className="caption-5">From your reading list</span></div></div><p>Short breaks can help you return to a tricky problem with fresh attention.</p><button className="text-action" onClick={() => navigate('/discover')}>Explore a topic<ArrowRight size={15} /></button></section>}
     </aside></div>
-    {showTaskForm && <TaskForm onSave={onAddTask} onClose={() => setShowTaskForm(false)} />}
-    {taskToEdit && <TaskForm task={taskToEdit} onSave={(updates) => onUpdateTask(taskToEdit.id, updates)} onClose={() => setTaskToEdit(null)} />}
+    {showTaskForm && <TaskForm projects={projects} onSave={onAddTask} onClose={() => setShowTaskForm(false)} />}
+    {taskToEdit && <TaskForm projects={projects} task={taskToEdit} onSave={(updates) => onUpdateTask(taskToEdit.id, updates)} onClose={() => setTaskToEdit(null)} />}
   </div>
 }
 
-export function TasksPage({ tasks, onToggleTask, onAddTask, onUpdateTask, compact }: PageProps) {
+export function TasksPage({ tasks, projects, onToggleTask, onAddTask, onUpdateTask, onDeleteTask, compact }: PageProps) {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All tasks')
   const [priorityFilter, setPriorityFilter] = useState('All priorities')
   const [editing, setEditing] = useState<Task | null>(null)
   const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState<Task | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
   useEffect(() => { if ((location.state as { quickAdd?: boolean } | null)?.quickAdd) { setOpen(true); navigate(location.pathname, { replace: true, state: null }) } }, [location, navigate])
@@ -109,29 +135,63 @@ export function TasksPage({ tasks, onToggleTask, onAddTask, onUpdateTask, compac
   const groups = [{ title: 'Today', rows: filtered.filter((task) => task.due === 'Today') }, { title: 'Upcoming', rows: filtered.filter((task) => task.due !== 'Today') }]
   return <div className="tasks-page"><div className="page-intro"><div><div className="eyebrow">YOUR WORKSPACE · {tasks.length} {tasks.length === 1 ? 'TASK' : 'TASKS'}</div><h1 className="heading-3">Tasks</h1><p className="body-6">Keep the next right thing in view.</p></div><AddButton onClick={() => setOpen(true)}>New task</AddButton></div>
     <div className="task-workspace-bar"><label className="search-box"><MagnifyingGlass size={17} /><input aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="select-wrap"><span className="sr-only">Filter tasks by status</span><select aria-label="Filter tasks by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All tasks</option><option>To do</option><option>Completed</option></select></label><label className="select-wrap priority-filter"><span className="sr-only">Filter tasks by priority</span><select aria-label="Filter tasks by priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}><option>All priorities</option><option>High</option><option>Medium</option><option>Low</option></select></label><span className="task-result-count">{filtered.length} {filtered.length === 1 ? 'task' : 'tasks'}</span></div>
-    <div className="tasks-page-list">{groups.map((group) => group.rows.length > 0 && <section className="task-group" key={group.title}><div className="group-heading"><h2 className="title-2">{group.title}</h2><span className="count-pill">{group.rows.length}</span></div>{group.rows.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggleTask} onEdit={() => setEditing(task)} compact={compact} />)}</section>)}{filtered.length === 0 && <section className="empty-workspace"><EmptyState icon={<CheckCircle size={25} />} title="No tasks found" body={query || statusFilter !== 'All tasks' || priorityFilter !== 'All priorities' ? 'Try changing your search or filters.' : 'Add a task to give your day a starting point.'} action={<AddButton onClick={() => setOpen(true)} />}/></section>}</div>
-    {open && <TaskForm onSave={onAddTask} onClose={() => setOpen(false)} />}{editing && <TaskForm task={editing} onSave={(updates) => onUpdateTask(editing.id, updates)} onClose={() => setEditing(null)} />}
+    <div className="tasks-page-list">{groups.map((group) => group.rows.length > 0 && <section className="task-group" key={group.title}><div className="group-heading"><h2 className="title-2">{group.title}</h2><span className="count-pill">{group.rows.length}</span></div>{group.rows.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggleTask} onEdit={() => setEditing(task)} onDelete={() => setDeleting(task)} compact={compact} />)}</section>)}{filtered.length === 0 && <section className="empty-workspace"><EmptyState icon={<CheckCircle size={25} />} title="No tasks found" body={query || statusFilter !== 'All tasks' || priorityFilter !== 'All priorities' ? 'Try changing your search or filters.' : 'Add a task to give your day a starting point.'} action={<AddButton onClick={() => setOpen(true)} />}/></section>}</div>
+    {open && <TaskForm projects={projects} onSave={onAddTask} onClose={() => setOpen(false)} />}{editing && <TaskForm projects={projects} task={editing} onSave={(updates) => onUpdateTask(editing.id, updates)} onClose={() => setEditing(null)} />}
+    {deleting && <ConfirmDialog title="Delete task?" message={`“${deleting.title}” will be permanently deleted.`} busy={deletingBusy} onClose={() => setDeleting(null)} onConfirm={() => { setDeletingBusy(true); void onDeleteTask(deleting.id).then(() => setDeleting(null)).catch(() => undefined).finally(() => setDeletingBusy(false)) }} />}
   </div>
 }
 
-export function ProjectsPage({ projects, onAddProject }: PageProps) {
+function MilestoneForm({ project, milestone, onSave, onClose }: { project: Project; milestone?: Milestone; onSave: (input: Omit<Milestone, 'id' | 'isCompleted'>) => Promise<void>; onClose: () => void }) {
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const title = String(form.get('title')).trim()
+    if (!title) return
+    setSaving(true)
+    try { await onSave({ projectId: project.id, title, description: String(form.get('description')).trim(), dueDate: String(form.get('dueDate')) || null, position: milestone?.position ?? project.milestoneCount ?? 0 }); onClose() }
+    catch { /* Keep the dialog open; the shared workspace banner reports the error. */ }
+    finally { setSaving(false) }
+  }
+  return <Modal title={milestone ? 'Edit milestone' : 'Add milestone'} onClose={onClose} onSubmit={submit} submitLabel={milestone ? 'Save changes' : 'Add milestone'} busy={saving}><div className="form-fields"><Field label="Milestone title"><input name="title" required autoFocus defaultValue={milestone?.title} /></Field><Field label="Description"><textarea name="description" rows={3} defaultValue={milestone?.description} /></Field><Field label="Due date"><input name="dueDate" type="date" defaultValue={milestone?.dueDate ?? ''} /></Field></div></Modal>
+}
+
+export function ProjectsPage({ projects, milestones, onAddProject, onUpdateProject, onDeleteProject, onAddMilestone, onUpdateMilestone, onToggleMilestone, onDeleteMilestone }: PageProps) {
   const [open, setOpen] = useState(false)
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const [deletingProject, setDeletingProject] = useState<Project | null>(null)
+  const [activeProject, setActiveProject] = useState<Project | null>(null)
+  const [milestoneProject, setMilestoneProject] = useState<Project | null>(null)
+  const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null)
+  const [milestoneFormOpen, setMilestoneFormOpen] = useState(false)
+  const [deletingMilestone, setDeletingMilestone] = useState<Milestone | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
   const activeProjects = projects.filter((project) => project.status === 'In progress')
+  const projectMilestones = activeProject ? milestones.filter((item) => item.projectId === activeProject.id).sort((a, b) => a.position - b.position) : []
+  const milestoneSave = editingMilestone ? (input: Omit<Milestone, 'id' | 'isCompleted'>) => onUpdateMilestone(editingMilestone.id, input) : onAddMilestone
   return <div className="projects-page"><div className="page-intro"><div><div className="eyebrow">MAKE PROGRESS VISIBLE</div><h1 className="heading-3">Projects</h1><p className="body-6">A home for the bigger things you’re working on.</p></div><AddButton onClick={() => setOpen(true)}>New project</AddButton></div>
     <section className="project-summary" aria-label="Project summary"><div className="project-summary-intro"><span className="section-kicker">YOUR PORTFOLIO</span><strong>Steady progress<br />is still progress.</strong></div><div className="project-metric"><span className="caption-3">IN MOTION</span><strong>{activeProjects.length.toString().padStart(2, '0')}</strong><small>active projects</small></div><div className="project-metric"><span className="caption-3">ACROSS</span><strong>{projects.length.toString().padStart(2, '0')}</strong><small>total projects</small></div><div className="project-metric next-milestone"><span className="caption-3">NEXT DEADLINE</span><strong>{projects[0]?.due ?? '—'}</strong><small>{projects[0]?.name ?? 'No projects yet'}</small></div></section>
-    {projects.length ? <div className="projects-grid">{projects.map((project) => <ProjectCard project={project} key={project.id} />)}</div> : <section className="empty-workspace"><EmptyState icon={<FolderOpen size={25} />} title="Start with a project" body="Bring related tasks together and see your progress over time." action={<AddButton onClick={() => setOpen(true)}>Create project</AddButton>} /></section>}
-    <section className="milestone-section"><div className="section-heading"><div><span className="section-kicker">DATES TO KEEP IN SIGHT</span><h2 className="heading-5">Upcoming milestones</h2></div></div><div className="milestone-list"><article className="milestone-row"><span className="milestone-date"><strong>05</strong><small>DEC</small></span><span className="milestone-mark violet" /><div><h3 className="title-4">Homepage design review</h3><span className="caption-5">Club website · Dec 5</span></div><span className="milestone-upcoming">In 3 days</span></article><article className="milestone-row"><span className="milestone-date"><strong>09</strong><small>DEC</small></span><span className="milestone-mark blue" /><div><h3 className="title-4">First complete draft</h3><span className="caption-5">Club website · Dec 9</span></div><span className="milestone-upcoming">In 7 days</span></article></div></section>
+    {projects.length ? <div className="projects-grid">{projects.map((project) => <article className="project-management-card" key={project.id}><ProjectCard project={project} /><div className="project-actions"><button className="text-action" onClick={() => setActiveProject(project)}>Milestones <span className="count-pill">{project.completedMilestoneCount ?? 0}/{project.milestoneCount ?? 0}</span></button><button className="icon-btn" aria-label={`Edit ${project.name}`} onClick={() => setEditingProject(project)}><PencilSimple size={16} /></button><button className="icon-btn" aria-label={`Delete ${project.name}`} onClick={() => setDeletingProject(project)}><Trash size={16} /></button></div></article>)}</div> : <section className="empty-workspace"><EmptyState icon={<FolderOpen size={25} />} title="Start with a project" body="Bring related tasks together and see your progress over time." action={<AddButton onClick={() => setOpen(true)}>Create project</AddButton>} /></section>}
+    <section className="milestone-section"><div className="section-heading"><div><span className="section-kicker">DATES TO KEEP IN SIGHT</span><h2 className="heading-5">Upcoming milestones</h2></div></div><div className="milestone-list">{milestones.filter((item) => item.dueDate && !item.isCompleted).sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '')).map((item) => { const project = projects.find((candidate) => candidate.id === item.projectId); const date = new Date(`${item.dueDate}T12:00:00`); return <article className="milestone-row" key={item.id}><span className="milestone-date"><strong>{date.getDate().toString().padStart(2, '0')}</strong><small>{date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}</small></span><span className="milestone-mark violet" /><div><h3 className="title-4">{item.title}</h3><span className="caption-5">{project?.name ?? 'Project'} · {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div></article> })}{!milestones.some((item) => item.dueDate && !item.isCompleted) && <p className="caption-2">No upcoming milestones yet.</p>}</div></section>
     {open && <ProjectForm onSave={onAddProject} onClose={() => setOpen(false)} />}
+    {editingProject && <ProjectForm project={editingProject} onSave={(input) => onUpdateProject(editingProject.id, input)} onClose={() => setEditingProject(null)} />}
+    {deletingProject && <ConfirmDialog title="Delete project?" message={`“${deletingProject.name}” and its milestones will be permanently deleted. Tasks and events will be detached from this project.`} busy={confirmBusy} onClose={() => setDeletingProject(null)} onConfirm={() => { setConfirmBusy(true); void onDeleteProject(deletingProject.id).then(() => setDeletingProject(null)).catch(() => undefined).finally(() => setConfirmBusy(false)) }} />}
+    {activeProject && <Modal title={`${activeProject.name} milestones`} onClose={() => setActiveProject(null)}><div className="milestone-manager"><div className="milestone-progress"><span className="caption-2">Milestone progress</span><strong>{projectMilestones.filter((item) => item.isCompleted).length} of {projectMilestones.length} complete</strong></div>{projectMilestones.map((item) => <article className="milestone-manage-row" key={item.id}><label className="milestone-check"><input type="checkbox" checked={item.isCompleted} onChange={(event) => void onToggleMilestone(item.id, event.target.checked).catch(() => undefined)} /><span>{item.title}</span></label><div className="milestone-manage-actions"><button className="icon-btn" aria-label={`Edit ${item.title}`} onClick={() => { setEditingMilestone(item); setMilestoneProject(activeProject); setMilestoneFormOpen(true); setActiveProject(null) }}><PencilSimple size={15} /></button><button className="icon-btn" aria-label={`Delete ${item.title}`} onClick={() => { setDeletingMilestone(item); setActiveProject(null) }}><Trash size={15} /></button></div></article>)}{!projectMilestones.length && <EmptyState icon={<Flag size={22} />} title="No milestones yet" body="Add a milestone to track progress on this project." />}<button className="button button-primary" onClick={() => { setEditingMilestone(null); setMilestoneProject(activeProject); setMilestoneFormOpen(true); setActiveProject(null) }}><Plus size={16} />Add milestone</button></div></Modal>}
+    {milestoneFormOpen && milestoneProject && <MilestoneForm project={milestoneProject} milestone={editingMilestone ?? undefined} onSave={milestoneSave} onClose={() => { setMilestoneFormOpen(false); setEditingMilestone(null); setMilestoneProject(null) }} />}
+    {deletingMilestone && <ConfirmDialog title="Delete milestone?" message={`“${deletingMilestone.title}” will be permanently deleted.`} busy={confirmBusy} onClose={() => setDeletingMilestone(null)} onConfirm={() => { setConfirmBusy(true); void onDeleteMilestone(deletingMilestone.id).then(() => setDeletingMilestone(null)).catch(() => undefined).finally(() => setConfirmBusy(false)) }} />}
   </div>
 }
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-export function CalendarPage({ events, onAddEvent }: PageProps) {
+export function CalendarPage({ events, projects, onAddEvent, onUpdateEvent, onDeleteEvent }: PageProps) {
   const today = new Date()
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const [shownMonth, setShownMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
   const [selected, setSelected] = useState(todayKey)
   const [open, setOpen] = useState(false)
+  const [eventToEdit, setEventToEdit] = useState<CalendarEvent | null>(null)
+  const [eventToDelete, setEventToDelete] = useState<CalendarEvent | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
   const year = shownMonth.getFullYear()
   const month = shownMonth.getMonth()
   const first = new Date(year, month, 1).getDay()
@@ -149,8 +209,10 @@ export function CalendarPage({ events, onAddEvent }: PageProps) {
     <div className="calendar-layout"><section className="calendar-panel"><div className="calendar-heading"><div><span className="section-kicker">MONTH VIEW</span><h2 className="heading-5" key={`${year}-${month}`}>{monthNames[month]} <span>{year}</span></h2></div><div className="calendar-controls"><button className="icon-btn" aria-label="Previous month" onClick={() => changeMonth(-1)}><CaretLeft size={18} /></button><button className="button button-quiet" onClick={() => { setShownMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setSelected(todayKey) }}>Today</button><button className="icon-btn" aria-label="Next month" onClick={() => changeMonth(1)}><CaretRight size={18} /></button></div></div>
       <div className="calendar-grid" key={`${year}-${month}`}><div className="week-labels">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span key={day}>{day}</span>)}</div><div className="days-grid">{cells.map((day, index) => { const key = day ? toDateKey(day) : ''; const dayEvents = events.filter((event) => event.date === key); return <button key={`${index}-${day ?? 'blank'}`} disabled={!day} onClick={() => day && setSelected(key)} className={`calendar-day ${selected === key ? 'selected' : ''} ${key === todayKey ? 'today' : ''}`} aria-label={day ? `${monthNames[month]} ${day}${dayEvents.length ? `, ${dayEvents.length} items` : ''}` : undefined} aria-pressed={day ? selected === key : undefined}><span className="day-number">{day}</span><span className="day-dots">{dayEvents.slice(0, 3).map((event) => <i key={event.id} className={`event-dot ${event.color}`} />)}</span>{dayEvents.slice(0, 1).map((event) => <span className={`day-event ${event.color}`} key={event.id}>{event.title}</span>)}</button> })}</div></div>
       <div className="calendar-legend"><span><i className="event-dot blue" />Events</span><span><i className="event-dot amber" />Task deadlines</span><span><i className="event-dot violet" />Milestones</span></div>
-    </section><aside className="selected-day-panel"><div className="selected-day-head"><div className="date-tile"><strong>{Number(selected.slice(-2))}</strong><span>{new Date(`${selected}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}</span></div><div><span className="section-kicker">SELECTED DAY</span><h2 className="title-2">{new Date(`${selected}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}</h2><p className="caption-2">{new Date(`${selected}T12:00:00`).getFullYear()}</p></div></div><div className="selected-events" key={selected}>{selectedEvents.map((event) => <article className="selected-event" key={event.id}><div className="selected-event-time">{event.time}</div><div className={`selected-event-card ${event.color}`}><span className="caption-3">{event.kind === 'task' ? 'TASK DEADLINE' : event.kind === 'milestone' ? 'PROJECT MILESTONE' : 'EVENT'}</span><h3 className="title-3">{event.title}</h3><p className="caption-2">{event.detail}</p></div></article>)}{!selectedEvents.length && <EmptyState icon={<CalendarBlank size={24} />} title="Nothing planned" body="A clear day can be a good thing." />}</div><button className="add-inline" onClick={() => setOpen(true)}><Plus size={16} />Add to this day</button></aside></div>
-    {open && <EventForm initialDate={selected} onSave={onAddEvent} onClose={() => setOpen(false)} />}
+    </section><aside className="selected-day-panel"><div className="selected-day-head"><div className="date-tile"><strong>{Number(selected.slice(-2))}</strong><span>{new Date(`${selected}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}</span></div><div><span className="section-kicker">SELECTED DAY</span><h2 className="title-2">{new Date(`${selected}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}</h2><p className="caption-2">{new Date(`${selected}T12:00:00`).getFullYear()}</p></div></div><div className="selected-events" key={selected}>{selectedEvents.map((event) => <article className="selected-event" key={event.id}><div className="selected-event-time">{event.time}</div><div className={`selected-event-card ${event.color}`}><span className="caption-3">{event.kind === 'task' ? 'TASK DEADLINE' : event.kind === 'milestone' ? 'PROJECT MILESTONE' : 'EVENT'}</span><h3 className="title-3">{event.title}</h3><p className="caption-2">{event.detail}</p>{event.kind === 'event' && <div className="calendar-item-actions"><button className="icon-btn" aria-label={`Edit ${event.title}`} onClick={() => setEventToEdit(event)}><PencilSimple size={15} /></button><button className="icon-btn" aria-label={`Delete ${event.title}`} onClick={() => setEventToDelete(event)}><Trash size={15} /></button></div>}</div></article>)}{!selectedEvents.length && <EmptyState icon={<CalendarBlank size={24} />} title="Nothing planned" body="A clear day can be a good thing." />}</div><button className="add-inline" onClick={() => setOpen(true)}><Plus size={16} />Add to this day</button></aside></div>
+    {open && <EventForm projects={projects} initialDate={selected} onSave={onAddEvent} onClose={() => setOpen(false)} />}
+    {eventToEdit && <EventForm projects={projects} event={eventToEdit} initialDate={selected} onSave={(event) => onUpdateEvent(eventToEdit.id, event)} onClose={() => setEventToEdit(null)} />}
+    {eventToDelete && <ConfirmDialog title="Delete event?" message={`“${eventToDelete.title}” will be permanently deleted.`} busy={deleteBusy} onClose={() => setEventToDelete(null)} onConfirm={() => { setDeleteBusy(true); void onDeleteEvent(eventToDelete.id).then(() => setEventToDelete(null)).catch(() => undefined).finally(() => setDeleteBusy(false)) }} />}
   </div>
 }
 
@@ -175,13 +237,14 @@ export function DiscoverPage() {
   </div>
 }
 
-export function SettingsPage({ theme, onTheme, compact, setCompact, suggestions, setSuggestions, userEmail, emailVerified, onSignOut, signOutError }: PageProps) {
+export function SettingsPage({ theme, onTheme, compact, setCompact, suggestions, setSuggestions, userEmail, emailVerified, onSignOut, signOutError, gimbalSettings, onGimbalSettings, onReplayGimbalIntro }: PageProps) {
   const [activeSection, setActiveSection] = useState('appearance')
-  const sections = [{ id: 'appearance', label: 'Appearance' }, { id: 'preferences', label: 'Preferences' }, { id: 'account', label: 'Account' }, { id: 'privacy', label: 'Privacy' }]
+  const sections = [{ id: 'appearance', label: 'Appearance' }, { id: 'gimbal', label: 'Gimbal' }, { id: 'preferences', label: 'Preferences' }, { id: 'account', label: 'Account' }, { id: 'privacy', label: 'Privacy' }]
   const jumpToSection = (id: string) => { setActiveSection(id); document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) }
   return <div className="settings-page"><div className="page-intro"><div><div className="eyebrow">MAKE THIS SPACE YOURS</div><h1 className="heading-3">Settings</h1><p className="body-6">A few ways to shape your KURU experience.</p></div></div><div className="settings-layout"><nav className="settings-nav" aria-label="Settings sections">{sections.map((section) => <button key={section.id} className={activeSection === section.id ? 'active' : ''} onClick={() => jumpToSection(section.id)} aria-current={activeSection === section.id ? 'location' : undefined}>{section.label}<ArrowRight size={14} /></button>)}</nav>
     <div className="settings-content"><section className="settings-section" id="appearance"><div className="settings-section-head"><div><span className="section-kicker">01 / PERSONALIZE</span><h2 className="title-2">Appearance</h2><p className="body-6">Choose how KURU looks across your signed-in devices.</p></div><SunHorizon size={21} /></div><div className="setting-row"><div><h3 className="title-4">Theme</h3><p className="caption-2">Your preference is saved to your account.</p></div><div className="segmented-control" role="group" aria-label="Choose theme">{(['light', 'dark', 'system'] as const).map((option) => <button key={option} className={theme === option ? 'active' : ''} onClick={() => onTheme(option)} aria-pressed={theme === option}>{option[0].toUpperCase() + option.slice(1)}</button>)}</div></div></section>
-      <section className="settings-section" id="preferences"><div className="settings-section-head"><div><span className="section-kicker">02 / WORKFLOW</span><h2 className="title-2">Preferences</h2><p className="body-6">Tune the little details.</p></div><Bell size={21} /></div><div className="setting-row"><div><h3 className="title-4">Compact task list</h3><p className="caption-2">Show tasks with less detail.</p></div><button className={`switch ${compact ? 'on' : ''}`} role="switch" aria-checked={compact} aria-label="Compact task list" onClick={() => setCompact(!compact)}><span /></button></div><div className="setting-row"><div><h3 className="title-4">Daily suggestions</h3><p className="caption-2">Show helpful prompts on your dashboard.</p></div><button className={`switch ${suggestions ? 'on' : ''}`} role="switch" aria-checked={suggestions} aria-label="Daily suggestions" onClick={() => setSuggestions(!suggestions)}><span /></button></div></section>
+      <section className="settings-section" id="gimbal"><div className="settings-section-head"><div><span className="section-kicker">02 / COMPANION</span><h2 className="title-2">Gimbal</h2><p className="body-6">Tune how your parkour companion explores KURU.</p></div><span className="gimbal-settings-mark" aria-hidden="true">G</span></div><div className="setting-row"><div><h3 className="title-4">Show Gimbal</h3><p className="caption-2">Turn off his appearances and movement.</p></div><button className={`switch ${gimbalSettings.enabled ? 'on' : ''}`} role="switch" aria-checked={gimbalSettings.enabled} aria-label="Show Gimbal" onClick={() => onGimbalSettings({ ...gimbalSettings, enabled: !gimbalSettings.enabled })}><span /></button></div><div className="setting-row"><div><h3 className="title-4">Reduced motion</h3><p className="caption-2">Use a calm, mostly still pose.</p></div><button className={`switch ${gimbalSettings.reducedMotion ? 'on' : ''}`} role="switch" aria-checked={gimbalSettings.reducedMotion} aria-label="Reduce Gimbal motion" onClick={() => onGimbalSettings({ ...gimbalSettings, reducedMotion: !gimbalSettings.reducedMotion })}><span /></button></div><div className="setting-row"><div><h3 className="title-4">Appearance frequency</h3><p className="caption-2">Choose how often he takes a small adventure.</p></div><div className="segmented-control" role="group" aria-label="Gimbal appearance frequency">{(['rare', 'balanced', 'frequent'] as const).map((frequency) => <button key={frequency} className={gimbalSettings.frequency === frequency ? 'active' : ''} onClick={() => onGimbalSettings({ ...gimbalSettings, frequency })} aria-pressed={gimbalSettings.frequency === frequency}>{frequency[0].toUpperCase() + frequency.slice(1)}</button>)}</div></div><div className="setting-row"><div><h3 className="title-4">Introduction</h3><p className="caption-2">Meet Gimbal again and review his controls.</p></div><button className="button button-quiet" onClick={onReplayGimbalIntro} disabled={!gimbalSettings.enabled}>Replay introduction</button></div><p className="caption-5 gimbal-local-note">Gimbal preferences and introduction status are saved for this account on this device.</p></section>
+      <section className="settings-section" id="preferences"><div className="settings-section-head"><div><span className="section-kicker">03 / WORKFLOW</span><h2 className="title-2">Preferences</h2><p className="body-6">Tune the little details.</p></div><Bell size={21} /></div><div className="setting-row"><div><h3 className="title-4">Compact task list</h3><p className="caption-2">Show tasks with less detail.</p></div><button className={`switch ${compact ? 'on' : ''}`} role="switch" aria-checked={compact} aria-label="Compact task list" onClick={() => setCompact(!compact)}><span /></button></div><div className="setting-row"><div><h3 className="title-4">Daily suggestions</h3><p className="caption-2">Show helpful prompts on your dashboard.</p></div><button className={`switch ${suggestions ? 'on' : ''}`} role="switch" aria-checked={suggestions} aria-label="Daily suggestions" onClick={() => setSuggestions(!suggestions)}><span /></button></div></section>
       <section className="settings-section" id="account"><div className="settings-section-head"><div><span className="section-kicker">03 / ACCOUNT</span><h2 className="title-2">Signed in account</h2><p className="body-6">Manage the current sign in on this device.</p></div><span className="account-verified"><CheckCircle size={14} />{emailVerified ? 'Email verified' : 'Email not verified'}</span></div><div className="account-row"><div className="account-avatar">{userEmail.slice(0, 1).toUpperCase()}</div><div className="account-copy"><strong>{userEmail}</strong><span>Supabase account</span></div><button className="button button-quiet account-signout" onClick={() => void onSignOut()}><SignOut size={15} />Sign out</button></div>{signOutError && <p className="account-error" role="alert">{signOutError}</p>}</section>
       <section className="settings-section placeholder-section" id="privacy"><div className="settings-section-head"><div><span className="section-kicker">04 / PLANNED</span><h2 className="title-2">Privacy</h2><p className="body-6">Additional privacy controls are planned for a later phase.</p></div><span className="coming-soon">PLANNED</span></div><p className="caption-2">Workspace tasks, projects, calendar events, and preferences are stored in your Supabase account.</p></section>
     </div></div></div>

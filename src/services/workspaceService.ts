@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import type { EventInput, ProjectInput, TaskInput, UserPreferences, WorkspaceData } from '../types'
+import type { EventInput, MilestoneInput, ProjectInput, TaskInput, UserPreferences, WorkspaceData } from '../types'
 import type { Database } from '../lib/database.types'
 
 type Tables = Database['public']['Tables']
@@ -25,7 +25,9 @@ function mapRows(projectRows: ProjectRow[], taskRows: TaskRow[], eventRows: Even
   const projects = projectRows.map((row) => {
     const related = taskRows.filter((task) => task.project_id === row.id)
     const completed = related.filter((task) => task.is_completed).length
-    return { id: row.id, name: row.name, description: row.description, color: row.color, progress: row.progress, status: row.status as ProjectRow['status'] & import('../types').Project['status'], due: dueLabel(row.due_date), tasks: `${completed} of ${related.length} tasks`, taskCount: related.length, completedTaskCount: completed }
+    const relatedMilestones = milestoneRows.filter((milestone) => milestone.project_id === row.id)
+    const milestoneProgress = relatedMilestones.length ? Math.round(relatedMilestones.filter((milestone) => milestone.is_completed).length / relatedMilestones.length * 100) : row.progress
+    return { id: row.id, name: row.name, description: row.description, color: row.color, progress: milestoneProgress, status: row.status as ProjectRow['status'] & import('../types').Project['status'], due: dueLabel(row.due_date), dueDate: row.due_date, tasks: `${completed} of ${related.length} tasks`, taskCount: related.length, completedTaskCount: completed, milestoneCount: relatedMilestones.length, completedMilestoneCount: relatedMilestones.filter((milestone) => milestone.is_completed).length }
   })
   const projectName = new Map(projects.map((project) => [project.id, project.name]))
   const tasks = taskRows.map((row) => ({ id: row.id, title: row.title, description: row.description, priority: row.priority as TaskRow['priority'] & import('../types').Priority, due: dueLabel(row.due_date), dueDate: row.due_date, done: row.is_completed, projectId: row.project_id, project: row.project_id ? projectName.get(row.project_id) ?? '' : '' }))
@@ -53,9 +55,19 @@ export const workspaceService = {
   async deleteTask(userId: string, id: string) { const { error } = await client().from('tasks').delete().eq('user_id', userId).eq('id', id); fail(error) },
   async createProject(userId: string, input: ProjectInput) { const { due, ...values } = input; const { error } = await client().from('projects').insert({ user_id: userId, ...values, due_date: due }); fail(error) },
   async updateProject(userId: string, id: string, input: ProjectInput) { const { due, ...values } = input; const { error } = await client().from('projects').update({ ...values, due_date: due }).eq('user_id', userId).eq('id', id); fail(error) },
-  async deleteProject(userId: string, id: string) { const { error } = await client().from('projects').delete().eq('user_id', userId).eq('id', id); fail(error) },
+  async deleteProject(userId: string, id: string) {
+    const db = client()
+    const { error: milestoneError } = await db.from('project_milestones').delete().eq('user_id', userId).eq('project_id', id)
+    fail(milestoneError)
+    const { error } = await db.from('projects').delete().eq('user_id', userId).eq('id', id)
+    fail(error)
+  },
   async createEvent(userId: string, input: EventInput) { const { error } = await client().from('events').insert({ user_id: userId, title: input.title, event_date: input.date, event_time: input.time, color: input.color, detail: input.detail, project_id: input.projectId ?? null }); fail(error) },
   async updateEvent(userId: string, id: string, input: EventInput) { const { error } = await client().from('events').update({ title: input.title, event_date: input.date, event_time: input.time, color: input.color, detail: input.detail, project_id: input.projectId ?? null }).eq('user_id', userId).eq('id', id); fail(error) },
   async deleteEvent(userId: string, id: string) { const { error } = await client().from('events').delete().eq('user_id', userId).eq('id', id); fail(error) },
+  async createMilestone(userId: string, input: MilestoneInput) { const { error } = await client().from('project_milestones').insert({ user_id: userId, project_id: input.projectId, title: input.title, description: input.description, due_date: input.dueDate, position: input.position, is_completed: false }); fail(error) },
+  async updateMilestone(userId: string, id: string, input: MilestoneInput) { const { error } = await client().from('project_milestones').update({ project_id: input.projectId, title: input.title, description: input.description, due_date: input.dueDate, position: input.position }).eq('user_id', userId).eq('id', id); fail(error) },
+  async toggleMilestone(userId: string, id: string, isCompleted: boolean) { const { error } = await client().from('project_milestones').update({ is_completed: isCompleted }).eq('user_id', userId).eq('id', id); fail(error) },
+  async deleteMilestone(userId: string, id: string) { const { error } = await client().from('project_milestones').delete().eq('user_id', userId).eq('id', id); fail(error) },
   async savePreferences(userId: string, input: UserPreferences) { const { error } = await client().from('user_preferences').upsert({ user_id: userId, theme: input.theme, compact_mode: input.compactMode, suggestions_enabled: input.suggestionsEnabled }, { onConflict: 'user_id' }); fail(error) },
 }

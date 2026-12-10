@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarBlank, Check, Clock, PencilSimple, Plus } from '@phosphor-icons/react'
+import { ArrowRight, CalendarBlank, Check, Clock, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Project, Task } from '../types'
 
@@ -6,11 +6,12 @@ export function SectionHeading({ title, action, onAction }: { title: string; act
   return <div className="section-heading"><h2 className="heading-5">{title}</h2>{action && <button className="text-action" onClick={onAction}>{action}<ArrowRight size={15} /></button>}</div>
 }
 
-export function TaskRow({ task, onToggle, onEdit, compact = false }: { task: Task; onToggle: (id: string) => void; onEdit?: () => void; compact?: boolean }) {
+export function TaskRow({ task, onToggle, onEdit, onDelete, compact = false }: { task: Task; onToggle: (id: string) => void; onEdit?: () => void; onDelete?: () => void; compact?: boolean }) {
   return <article className={`task-row ${task.done ? 'is-done' : ''}`}>
     <button className={`checkmark ${task.done ? 'checked' : ''}`} aria-label={task.done ? `Mark ${task.title} incomplete` : `Complete ${task.title}`} aria-pressed={task.done} onClick={() => onToggle(task.id)}>{task.done && <Check size={13} weight="bold" />}</button>
     <div className="task-copy"><div className="task-title">{task.title}</div>{!compact && task.description && <div className="task-description">{task.description}</div>}<div className="task-meta"><span className={`priority priority-${task.priority.toLowerCase()}`}><i />{task.priority}</span><span><CalendarBlank size={13} />{task.due}</span>{task.project && <span className="meta-project">{task.project}</span>}</div></div>
     {onEdit && <button className="icon-btn row-more" aria-label={`Edit ${task.title}`} onClick={onEdit}><PencilSimple size={16} /></button>}
+    {onDelete && <button className="icon-btn row-more" aria-label={`Delete ${task.title}`} onClick={onDelete}><Trash size={16} /></button>}
   </article>
 }
 

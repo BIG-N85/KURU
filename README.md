@@ -28,9 +28,9 @@ React, TypeScript, Vite, Tailwind CSS, React Router, Phosphor icons, Geist, and 
 Create a production build with `npm.cmd run build`. Preview it with `npm.cmd run preview`.
 
 ## Current implementation
-The app includes the responsive Dashboard, Tasks, Projects, Calendar, Discover, and Settings pages. Supabase Auth provides email and password registration and sign in, confirmation messaging, password recovery, persistent sessions, automatic auth state updates, protected app routes, and sign out. Tasks, projects, events, and preferences are stored per authenticated user in Supabase. Tasks support creation, editing, and completion; projects and calendar events support creation. Calendar navigation, search, and theme switching remain interactive.
+The app includes the responsive Dashboard, Tasks, Projects, Calendar, Discover, and Settings pages. Supabase Auth provides email and password registration and sign in, confirmation messaging, password recovery, persistent sessions, automatic auth state updates, protected app routes, and sign out. Tasks, projects, events, and preferences are stored per authenticated user in Supabase. Tasks, projects, events, and milestones support create, view, edit, and confirmed delete flows where applicable. Tasks and milestones can be completed and reopened. Calendar task deadlines and project milestones are derived from their source tables. Gimbal is a lightweight SVG companion with configurable motion and frequency settings.
 
-Task deadlines and project milestones are derived into the calendar from their own tables. The briefing and discovery cards remain illustrative sample content.
+Gimbal preferences and introduction dismissal are stored per account in browser local storage because the current Supabase preference table has no Gimbal fields; these settings do not sync between devices. The briefing and discovery cards remain illustrative sample content.
 
 ## Supabase and GitHub Pages setup
 

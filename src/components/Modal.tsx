@@ -1,9 +1,9 @@
 import { X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
-type Props = { title: string; children: ReactNode; onClose: () => void; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; submitLabel?: string }
+type Props = { title: string; children: ReactNode; onClose: () => void; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; submitLabel?: string; busy?: boolean }
 
-export function Modal({ title, children, onClose, onSubmit, submitLabel = 'Save' }: Props) {
+export function Modal({ title, children, onClose, onSubmit, submitLabel = 'Save', busy = false }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
   const closeTimer = useRef<number | null>(null)
   const closeCallback = useRef(onClose)
@@ -12,12 +12,12 @@ export function Modal({ title, children, onClose, onSubmit, submitLabel = 'Save'
   const [closing, setClosing] = useState(false)
   closeCallback.current = onClose
   const requestClose = useCallback(() => {
-    if (closingRef.current) return
+    if (closingRef.current || busy) return
     closingRef.current = true
     setClosing(true)
     const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180
     closeTimer.current = window.setTimeout(() => closeCallback.current(), delay)
-  }, [])
+  }, [busy])
 
   useEffect(() => {
     const focusTarget = dialogRef.current?.querySelector<HTMLElement>('[autofocus]') ?? dialogRef.current?.querySelector<HTMLElement>('button, input, select, textarea')
@@ -37,8 +37,8 @@ export function Modal({ title, children, onClose, onSubmit, submitLabel = 'Save'
   }, [requestClose])
   return <div className={`modal-backdrop ${closing ? 'is-closing' : ''}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) requestClose() }}>
     <section className={`modal ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title" ref={dialogRef}>
-      <div className="modal-heading"><h2 id="modal-title" className="heading-5">{title}</h2><button className="icon-btn" aria-label="Close dialog" onClick={requestClose}><X size={19} /></button></div>
-      {onSubmit ? <form onSubmit={onSubmit}>{children}<div className="modal-actions"><button type="button" className="button button-quiet" onClick={requestClose}>Cancel</button><button className="button button-primary">{submitLabel}</button></div></form> : children}
+      <div className="modal-heading"><h2 id="modal-title" className="heading-5">{title}</h2><button className="icon-btn" aria-label="Close dialog" onClick={requestClose} disabled={busy}><X size={19} /></button></div>
+      {onSubmit ? <form onSubmit={onSubmit}>{children}<div className="modal-actions"><button type="button" className="button button-quiet" onClick={requestClose} disabled={busy}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : submitLabel}</button></div></form> : children}
     </section>
   </div>
 }
