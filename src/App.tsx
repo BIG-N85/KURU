@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarBlank, CheckSquare, Compass, DotsThree, FolderOpen, Gear, House, Kanban, MagnifyingGlass, Moon, Plus, Sun, X } from '@phosphor-icons/react'
+import { CalendarBlank, CheckSquare, Compass, DotsThree, FolderOpen, Gear, House, Kanban, MagnifyingGlass, Moon, Plus, SignOut, Sun, X } from '@phosphor-icons/react'
 import { CalendarPage, DashboardPage, DiscoverPage, NotFoundPage, ProjectsPage, SettingsPage, TasksPage } from './pages/Pages'
-import { calendarEvents, initialTasks, navItems, projects as initialProjects } from './data/mockData'
-import type { CalendarEvent, Project, Task } from './types'
+import { navItems } from './data/mockData'
+import type { Task } from './types'
+import { useWorkspaceData } from './hooks/useWorkspaceData'
 import { useAuth } from './auth/AuthContext'
 import { AuthCallbackPage, AuthPage, PasswordResetPage } from './pages/AuthPages'
 
@@ -18,12 +19,11 @@ const pageNames: Record<string, string> = { '/': 'Dashboard', '/tasks': 'Tasks',
 
 export default function App() {
   const auth = useAuth()
-  const [tasks, setTasks] = useState<Task[]>(initialTasks)
-  const [projects, setProjects] = useState<Project[]>(initialProjects)
-  const [events, setEvents] = useState<CalendarEvent[]>(calendarEvents)
-  const [theme, setTheme] = useState(() => localStorage.getItem('kuru-theme') ?? 'dark')
-  const [compact, setCompact] = useState(false)
-  const [suggestions, setSuggestions] = useState(true)
+  const workspace = useWorkspaceData(auth.user?.id, auth.user?.user_metadata?.display_name || auth.user?.email?.split('@')[0] || 'Your workspace')
+  const { tasks, projects, events, preferences } = workspace
+  const theme = preferences.theme
+  const compact = preferences.compactMode
+  const suggestions = preferences.suggestionsEnabled
   const [moreOpen, setMoreOpen] = useState(false)
   const [moreClosing, setMoreClosing] = useState(false)
   const moreCloseTimer = useRef<number | null>(null)
@@ -36,6 +36,7 @@ export default function App() {
   const navigate = useNavigate()
   const pageTitle = pageNames[location.pathname] ?? 'Not found'
   const userEmail = auth.user?.email ?? ''
+  const displayName = workspace.data.displayName || auth.user?.user_metadata?.display_name || userEmail.split('@')[0] || 'Your workspace'
   const actualTheme = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme
   const searchResults = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -74,7 +75,6 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = actualTheme
-    localStorage.setItem('kuru-theme', theme)
   }, [actualTheme, theme])
 
   useEffect(() => {
@@ -125,18 +125,29 @@ export default function App() {
     return () => { window.removeEventListener('keydown', onKeyDown); if (previousFocus?.isConnected) previousFocus.focus() }
   }, [closeMore, closeSearch, moreOpen, searchOpen])
 
-  const toggleTask = (id: string) => setTasks((current) => current.map((task) => task.id === id ? { ...task, done: !task.done } : task))
-  const addTask = (task: Omit<Task, 'id' | 'done'>) => setTasks((current) => [{ ...task, id: `task-${Date.now()}`, done: false }, ...current])
-  const updateTask = (id: string, updates: Omit<Task, 'id' | 'done'>) => setTasks((current) => current.map((task) => task.id === id ? { ...task, ...updates } : task))
-  const addProject = (project: Omit<Project, 'id'>) => setProjects((current) => [...current, { ...project, id: `project-${Date.now()}` }])
-  const addEvent = (event: Omit<CalendarEvent, 'id'>) => setEvents((current) => [...current, { ...event, id: `event-${Date.now()}` }])
+  const toggleTask = workspace.toggleTask
+  const taskInput = (task: Omit<Task, 'id' | 'done'>) => ({ title: task.title, description: task.description, priority: task.priority, due: task.due === 'Today' || task.due === 'Tomorrow' || task.due === 'No date' ? null : task.due, projectId: task.projectId ?? projects.find((project) => project.name === task.project)?.id ?? null })
+  const addTask = (task: Omit<Task, 'id' | 'done'>) => workspace.addTask(taskInput(task))
+  const updateTask = (id: string, task: Omit<Task, 'id' | 'done'>) => workspace.updateTask(id, taskInput(task))
+  const addProject = (project: Omit<import('./types').Project, 'id'>) => workspace.addProject({ name: project.name, description: project.description, color: project.color, progress: project.progress, status: project.status, due: project.due === 'Set a date' ? null : project.due })
+  const addEvent = (event: Omit<import('./types').CalendarEvent, 'id'>) => workspace.addEvent({ title: event.title, date: event.date, time: event.time, color: event.color, detail: event.detail, projectId: event.projectId ?? null })
   const [signOutError, setSignOutError] = useState<string | null>(null)
+  const [signingOut, setSigningOut] = useState(false)
   const handleSignOut = async () => {
+    if (signingOut) return
     setSignOutError(null)
-    const error = await auth.signOut()
-    if (error) setSignOutError(error)
+    setSigningOut(true)
+    try {
+      const error = await auth.signOut()
+      if (error) setSignOutError(error)
+      else if (moreOpen) closeMore()
+    } catch {
+      setSignOutError('KURU could not sign you out. Check your connection and try again.')
+    } finally {
+      setSigningOut(false)
+    }
   }
-  const pageProps = { tasks, projects, events, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onAddProject: addProject, onAddEvent: addEvent, onTheme: setTheme, theme, compact, setCompact, suggestions, setSuggestions, userEmail, emailVerified: Boolean(auth.user?.email_confirmed_at), onSignOut: handleSignOut, signOutError }
+  const pageProps = { tasks, projects, events, onToggleTask: toggleTask, onAddTask: addTask, onUpdateTask: updateTask, onAddProject: addProject, onAddEvent: addEvent, onTheme: workspace.setTheme, theme, compact, setCompact: workspace.setCompact, suggestions, setSuggestions: workspace.setSuggestions, userEmail, displayName, emailVerified: Boolean(auth.user?.email_confirmed_at), onSignOut: handleSignOut, signOutError }
   const openQuickAdd = () => { if (moreOpen) closeMore(); navigate('/tasks', { state: { quickAdd: true } }) }
 
   if (auth.isLoading) return <main className="auth-wait" aria-live="polite"><span className="auth-loading-mark" /><span>Checking your KURU session…</span></main>
@@ -152,6 +163,7 @@ export default function App() {
     return <AuthPage mode={mode} />
   }
   if (!auth.session) return <Navigate to="/login" state={{ from: location }} replace />
+  if (workspace.loading) return <main className="auth-wait" aria-live="polite"><span className="auth-loading-mark" /><span>Loading your workspace…</span></main>
 
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
@@ -160,7 +172,7 @@ export default function App() {
         <NavLink to="/" className="brand" aria-label="KURU home"><span className="brand-mark">K</span><span className="brand-name">kuru</span><span className="brand-signal" aria-hidden="true" /></NavLink>
       </div>
       <div className="workspace-switcher">
-        <span className="workspace-avatar">A</span><span className="workspace-copy"><strong>Alex’s space</strong><small>Personal workspace</small></span>
+        <span className="workspace-avatar">{displayName.slice(0, 1).toUpperCase()}</span><span className="workspace-copy"><strong>{displayName}’s space</strong><small>Personal workspace</small></span>
       </div>
       <nav className="desktop-nav" aria-label="Main navigation">
         <span className="nav-label">Workspace</span>
@@ -175,6 +187,8 @@ export default function App() {
         <div className="sidebar-quote"><span className="quote-mark">✳</span><p>Small steps add up.</p><small>You’re doing just fine.</small></div>
         <NavLink to="/settings" className={({ isActive }) => `nav-link secondary-nav-link ${isActive ? 'active' : ''}`}><Gear size={19} /><span>Settings</span></NavLink>
         <div className="profile-row"><div className="profile-avatar">{userEmail.slice(0, 1).toUpperCase()}</div><div className="profile-name"><strong>{userEmail}</strong><small>Supabase account</small></div><span className="profile-status" aria-label="Signed in" /></div>
+        {signOutError && !moreOpen && <p className="sidebar-signout-error" role="alert">{signOutError}</p>}
+        <button className="nav-link sidebar-signout" onClick={() => void handleSignOut()} disabled={signingOut} aria-busy={signingOut}><SignOut size={19} /><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button>
       </div>
     </aside>
 
@@ -185,11 +199,11 @@ export default function App() {
           <button className="date-chip" onClick={() => navigate('/calendar')} aria-label="Open calendar for Wednesday, December 2"><CalendarBlank size={16} /><span>Wed, Dec 2</span></button>
           <button className="global-search-trigger" onClick={openSearch} aria-label="Search workspace"><MagnifyingGlass size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
           <span className="topbar-divider" />
-          <button className="icon-btn theme-toggle" aria-label={`Switch to ${actualTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(actualTheme === 'dark' ? 'light' : 'dark')}>{actualTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <button className="icon-btn theme-toggle" aria-label={`Switch to ${actualTheme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => workspace.setTheme(actualTheme === 'dark' ? 'light' : 'dark')}>{actualTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           <span className="top-avatar" aria-label={userEmail}>{userEmail.slice(0, 1).toUpperCase()}</span>
         </div>
       </header>
-      <div className="content-wrap"><div className="page-transition" key={location.pathname}><Routes>
+      <div className="content-wrap">{(workspace.error || workspace.notice) && <div className={workspace.error ? 'account-error' : 'caption-2'} role={workspace.error ? 'alert' : 'status'}>{workspace.error ?? workspace.notice}{workspace.error && <button className="text-action" onClick={() => void workspace.reload()}>Retry</button>}</div>}<div className="page-transition" key={location.pathname}><Routes>
         <Route path="/" element={<DashboardPage {...pageProps} />} />
         <Route path="/tasks" element={<TasksPage {...pageProps} />} />
         <Route path="/projects" element={<ProjectsPage {...pageProps} />} />
@@ -203,7 +217,7 @@ export default function App() {
 
     <nav className="mobile-nav" aria-label="Mobile navigation">{mobileItems.map(({ label, path, icon: Icon }) => <NavLink end={path === '/'} to={path} key={path} className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}><Icon size={20} /><span>{label}</span></NavLink>)}<button className={`mobile-nav-item ${moreOpen || location.pathname === '/discover' || location.pathname === '/settings' ? 'active' : ''}`} onClick={() => { if (moreOpen) closeMore(); else { setMoreClosing(false); setMoreOpen(true) } }} aria-expanded={moreOpen} aria-label="More navigation"><DotsThree size={21} /><span>More</span></button></nav>
 
-    {moreOpen && <><button className={`mobile-more-dismiss ${moreClosing ? 'is-closing' : ''}`} aria-label="Close menu" onClick={closeMore} /><section className={`mobile-more-sheet ${moreClosing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="More pages"><div className="sheet-grip" /><div className="sheet-heading"><div><span className="eyebrow">KURU WORKSPACE</span><h2 className="title-2">More</h2></div><button className="icon-btn" aria-label="Close menu" onClick={closeMore}><X size={19} /></button></div><NavLink to="/discover" className="sheet-link" onClick={closeMore}><Compass size={19} /><span>Discover<small>Ideas and useful reads</small></span></NavLink><NavLink to="/settings" className="sheet-link" onClick={closeMore}><Gear size={19} /><span>Settings<small>Make this space yours</small></span></NavLink><button className="sheet-link" onClick={openQuickAdd}><Plus size={19} /><span>Quick add<small>Create a new task</small></span></button></section></>}
+    {moreOpen && <><button className={`mobile-more-dismiss ${moreClosing ? 'is-closing' : ''}`} aria-label="Close menu" onClick={closeMore} /><section className={`mobile-more-sheet ${moreClosing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="More pages"><div className="sheet-grip" /><div className="sheet-heading"><div><span className="eyebrow">KURU WORKSPACE</span><h2 className="title-2">More</h2></div><button className="icon-btn" aria-label="Close menu" onClick={closeMore}><X size={19} /></button></div><NavLink to="/discover" className="sheet-link" onClick={closeMore}><Compass size={19} /><span>Discover<small>Ideas and useful reads</small></span></NavLink><NavLink to="/settings" className="sheet-link" onClick={closeMore}><Gear size={19} /><span>Settings<small>Make this space yours</small></span></NavLink><button className="sheet-link" onClick={openQuickAdd}><Plus size={19} /><span>Quick add<small>Create a new task</small></span></button>{signOutError && <p className="sidebar-signout-error mobile-signout-error" role="alert">{signOutError}</p>}<button className="sheet-link sheet-signout" onClick={() => void handleSignOut()} disabled={signingOut} aria-busy={signingOut}><SignOut size={19} /><span>{signingOut ? 'Signing out…' : 'Sign out'}</span></button></section></>}
 
     {searchOpen && <div className={`modal-backdrop search-backdrop ${searchClosing ? 'is-closing' : ''}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSearch() }}><section className={`modal search-modal ${searchClosing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Search KURU"><div className="global-search"><MagnifyingGlass size={19} /><input aria-label="Search tasks and projects" placeholder="Search tasks and projects" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>ESC</kbd><button className="icon-btn" onClick={closeSearch} aria-label="Close search"><X size={19} /></button></div><div className="search-results">{searchResults.tasks.map((task) => <button key={task.id} onClick={() => { closeSearch(); navigate('/tasks') }}><CheckSquare size={17} /><span>{task.title}</span><small>Task</small></button>)}{searchResults.projects.map((project) => <button key={project.id} onClick={() => { closeSearch(); navigate('/projects') }}><FolderOpen size={17} /><span>{project.name}</span><small>Project</small></button>)}{query && !searchResults.tasks.length && !searchResults.projects.length && <p className="search-empty">No matching tasks or projects.</p>}{!query && <p className="search-empty">Search your tasks and projects</p>}</div><div className="search-hint"><span>Navigate your workspace</span><span><kbd>ESC</kbd> to close</span></div></section></div>}
   </div>

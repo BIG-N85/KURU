@@ -3,7 +3,7 @@
 ## Product and stack
 - KURU is a personalized productivity and information workspace. The tagline is “Your world. One command center.”
 - Use React, TypeScript, Vite, Tailwind CSS, React Router, Phosphor icons, and Geist.
-- Supabase is currently used for email and password authentication only. Do not add database storage, external APIs, AI services, or server persistence without a future scope change.
+- Supabase Auth and the existing six-table PostgreSQL schema are in scope for user-specific tasks, projects, events, milestones, profiles, and preferences. Do not add tables, external APIs, AI services, or other persistence.
 
 ## Architecture
 - Keep route level views in `src/pages`, shared UI in `src/components`, sample content in `src/data`, and shared interfaces in `src/types.ts`.
@@ -13,7 +13,7 @@
 - Read browser credentials only from `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Never use a service role or secret key in frontend code.
 - Keep `.env.local` ignored. GitHub Pages builds receive the two Vite values from repository Actions secrets.
 - Prefer small typed components and semantic HTML. Avoid `any`, dead controls, and needless dependencies.
-- Theme preference may use local storage. Other prototype content remains in client state only.
+- Persist user workspace content and preferences through the existing Supabase schema with user-scoped queries and RLS.
 - Use CSS variables in `src/styles.css` for reusable colors and shared visual choices.
 
 ## Design and accessibility
@@ -26,4 +26,4 @@
 - Work in this repository and preserve useful files. Do not commit or push.
 - Do not weaken system security settings or alter global settings.
 - Use `npm.cmd` if PowerShell blocks `npm.ps1`.
-- Keep future features clearly marked as planned; only authentication uses Supabase. Tasks, projects, and calendar data remain sample data in browser memory.
+- Keep future features clearly marked as planned; Supabase Auth and the existing database schema provide user-specific workspace storage.

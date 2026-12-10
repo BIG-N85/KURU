@@ -110,6 +110,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .profile-row { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 12px 7px 3px; border-top: 1px solid var(--border-soft); }
 .profile-avatar { width: 31px; height: 31px; font-size: 11px; }
 .profile-status { width: 7px; height: 7px; margin-left: auto; border: 1px solid var(--sidebar); border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 20%, transparent); }
+.sidebar-signout { width: 100%; background: transparent; text-align: left; }
+.sidebar-signout > svg, .sheet-signout > svg { color: var(--red); }
+.sidebar-signout-error { margin: 0 8px; color: var(--red); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
 
 .main-area { display: flex; min-height: 100vh; flex-direction: column; margin-left: 252px; }
 .topbar { position: sticky; z-index: 10; top: 0; display: flex; height: 68px; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 20px; padding: 0 clamp(24px, 4vw, 56px); border-bottom: 1px solid var(--border-soft); background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(18px); }
@@ -550,6 +553,8 @@ kbd { display: inline-grid; min-width: 22px; height: 19px; margin-left: auto; pl
   .sheet-link > svg { color: var(--accent); }
   .sheet-link > span { display: grid; gap: 1px; font-size: 12px; line-height: 17px; }
   .sheet-link small { color: var(--subtle); font-size: 10px; line-height: 14px; }
+  .sheet-signout { min-height: 53px; margin-top: 3px; border-top-color: var(--border-soft); color: var(--text); }
+  .mobile-signout-error { margin: 5px 8px 0; }
   .dashboard-grid { grid-template-columns: minmax(0, 1.25fr) minmax(230px, .85fr); }
   .calendar-layout { grid-template-columns: minmax(0, 1.2fr) minmax(215px, .8fr); gap: 11px; }
   .calendar-panel, .selected-day-panel { padding: 14px; }

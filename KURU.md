@@ -6,11 +6,11 @@
 KURU is a personalized, AI assisted productivity and information platform intended to bring tasks, projects, events, useful information, and a daily briefing into one workspace. It is also an AP Computer Science Principles project that should show clear programming and problem solving.
 
 ## Current scope
-The app has a responsive shell and Dashboard, Tasks, Projects, Calendar, Discover, and Settings pages. It includes example content, task creation and completion, basic task search and filtering, project and event creation, calendar month navigation and event details, local theme preference, and responsive navigation.
+The app has a responsive shell and Dashboard, Tasks, Projects, Calendar, Discover, and Settings pages. It includes example content, task creation, editing and completion, basic task search and filtering, project and event creation, calendar month navigation and event details, account-synced preferences, and responsive navigation.
 
 Supabase handles email and password authentication, email confirmation, password recovery, and sign out. Auth sessions persist in the browser. The client reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; it does not contain a service role or secret key.
 
-Tasks, projects, and calendar items remain mock content in browser memory and are not saved to Supabase. The selected theme is stored in local storage. The daily briefing and discovery content are illustrative and do not use AI or external sources.
+Tasks, projects, and calendar events are loaded and saved per authenticated user in the existing Supabase schema. Task deadlines and project milestones appear on the calendar as derived items. Theme, compact mode, and suggestions preferences are stored in user_preferences. The daily briefing and discovery content are illustrative and do not use AI or external sources.
 
 ## Technology
 - React and TypeScript
@@ -19,7 +19,7 @@ Tasks, projects, and calendar items remain mock content in browser memory and ar
 - React Router
 - Phosphor icons
 - Geist typeface
-- Supabase JavaScript client for authentication
+- Supabase JavaScript client for authentication and user-scoped workspace data
 
 ## Core pages
 - **Dashboard:** personalized greeting, daily briefing, today's tasks, upcoming items, projects, quick add, and a helpful note.
@@ -33,8 +33,8 @@ Tasks, projects, and calendar items remain mock content in browser memory and ar
 ## Decisions made
 - Dark mode is the default; light mode and system mode are available.
 - Example account identity and sample schedule are illustrative.
-- Supabase Auth manages user accounts and sessions. No app database tables are used.
+- Supabase Auth manages user accounts and sessions; existing profiles, user_preferences, projects, tasks, events, and project_milestones tables provide workspace persistence.
 - Vite's `/KURU/` base is retained. Auth email redirects use that base, and the Pages fallback supports direct auth callback routes.
 
 ## Deferred features
-Database schemas and work data persistence, real AI, external news or RSS, third party accounts, push notifications, advanced recurring events, and changes to the hosting platform are outside the current scope and are not implemented.
+Real AI, external news or RSS, third party accounts, push notifications, advanced recurring events, and changes to the hosting platform are outside the current scope and are not implemented.
