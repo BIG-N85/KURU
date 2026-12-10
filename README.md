@@ -39,3 +39,5 @@ In Supabase Auth URL Configuration, set the site URL to `https://big-n85.github.
 For GitHub Pages builds, add repository Actions secrets named `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The existing workflow passes them to Vite at build time. The workflow does not need a service role key. The Pages `404.html` fallback returns direct auth links to the app under `/KURU/`.
 
 Database storage, real AI, external information feeds, notifications, advanced recurring events, and deployment changes beyond the SPA fallback are not implemented.
+
+Supabase authentication configured
