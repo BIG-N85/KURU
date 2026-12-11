@@ -705,3 +705,98 @@ kbd { display: inline-grid; min-width: 22px; height: 19px; margin-left: auto; pl
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.focus-panel { margin-bottom: 23px; padding: 21px; }
+.focus-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.focus-top .section-kicker { display: block; margin-bottom: 6px; }
+.focus-top .heading-5 { margin: 0; }
+.focus-top .caption-2 { display: block; margin-top: 5px; }
+.focus-mark { display: grid; width: 35px; height: 35px; flex: 0 0 auto; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.focus-progress { display: grid; gap: 8px; margin: 19px 0 14px; }
+.focus-progress-label { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 10px; line-height: 15px; }
+.focus-progress-label strong { color: var(--text); font-weight: 500; }
+.focus-progress .progress-track { height: 6px; }
+.focus-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.focus-slot { min-width: 0; min-height: 105px; padding: 11px; border: 1px solid var(--border-soft); border-radius: 11px; background: var(--surface-raised); }
+.focus-slot-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; color: var(--muted); font-size: 10px; font-weight: 600; }
+.focus-slot-index { color: var(--subtle); font-size: 9px; font-variant-numeric: tabular-nums; }
+.focus-task-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.focus-task-row .checkmark { width: 25px; height: 25px; flex: 0 0 auto; margin: 0; }
+.focus-task-copy { display: grid; min-width: 0; flex: 1 1 auto; gap: 3px; }
+.focus-task-copy strong { overflow: hidden; color: var(--text); font-size: 11px; line-height: 15px; font-weight: 500; text-overflow: ellipsis; }
+.focus-task-copy span { overflow: hidden; color: var(--subtle); font-size: 9px; line-height: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.focus-slot-action { width: 28px; height: 28px; }
+.focus-empty-slot { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; color: var(--subtle); font-size: 10px; }
+.focus-empty-slot:hover { color: var(--accent); }
+.focus-empty-copy, .focus-suggestion-empty { margin: 11px 0 0; color: var(--subtle); font-size: 11px; line-height: 17px; }
+.focus-error { margin: 10px 0 0; color: var(--red); font-size: 11px; line-height: 16px; }
+.focus-suggestions { margin-top: 17px; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+.focus-suggestion-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--accent); }
+.focus-suggestion-heading .caption-2 { margin: 3px 0 0; }
+.focus-suggestion-list { display: grid; margin-top: 7px; }
+.focus-suggestion { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); }
+.focus-suggestion:last-child { border-bottom: 0; }
+.focus-suggestion > div { min-width: 0; }
+.focus-suggestion strong { display: block; overflow: hidden; color: var(--text); font-size: 11px; line-height: 15px; font-weight: 500; text-overflow: ellipsis; }
+.focus-suggestion p { margin: 3px 0 0; color: var(--subtle); font-size: 9px; line-height: 14px; }
+.focus-suggestion .button { min-height: 34px; flex: 0 0 auto; gap: 4px; padding: 5px 9px; font-size: 10px; }
+
+@media (max-width: 620px) {
+  .focus-panel { margin-bottom: 19px; padding: 16px 14px; }
+  .focus-top { gap: 10px; }
+  .focus-top .section-kicker { font-size: 8px; letter-spacing: .09em; }
+  .focus-top .heading-5 { font-size: 16px; line-height: 22px; }
+  .focus-top .caption-2 { max-width: 270px; font-size: 10px; line-height: 15px; }
+  .focus-slots { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .focus-slot { min-height: 0; padding: 10px; }
+  .focus-slot-label { margin-bottom: 7px; }
+  .focus-task-copy strong { font-size: 12px; }
+  .focus-task-row .checkmark { width: 32px; height: 32px; }
+  .focus-slot-action { width: 40px; height: 40px; }
+  .focus-empty-slot { min-height: 40px; }
+  .focus-suggestion { gap: 8px; }
+  .focus-suggestion p { max-width: 240px; }
+}
+
+.orbit-panel { margin-bottom: 24px; padding: 18px 20px 14px; }
+.orbit-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--accent); }
+.orbit-header .section-kicker { display: block; margin-bottom: 3px; }
+.orbit-header .heading-5 { color: var(--text); }
+.orbit-insight { margin: 12px 0 11px; padding: 8px 11px; border: 1px solid var(--border-soft); border-radius: 9px; background: var(--surface-raised); color: var(--muted); font-size: 11px; line-height: 16px; }
+.orbit-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.orbit-day { display: grid; min-width: 0; min-height: 76px; justify-items: center; align-content: center; gap: 3px; padding: 7px 2px 5px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--muted); transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast); }
+.orbit-day:hover { border-color: var(--border); background: var(--surface-raised); color: var(--text); }
+.orbit-day.is-selected { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background: var(--accent-soft); color: var(--text); }
+.orbit-day-weekday { font-size: 9px; line-height: 13px; }
+.orbit-day-number { color: var(--text); font-size: 15px; line-height: 19px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.orbit-day-indicators { display: flex; min-height: 5px; align-items: center; gap: 3px; }
+.orbit-day-indicators i, .orbit-item > i { width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: var(--subtle); }
+.orbit-day-indicators i.task, .orbit-item > i.task { background: var(--amber); }
+.orbit-day-indicators i.event, .orbit-item > i.event { background: var(--accent); }
+.orbit-day-indicators i.milestone, .orbit-item > i.milestone { background: var(--violet); }
+.orbit-day-count { color: var(--subtle); font-size: 8px; line-height: 10px; font-variant-numeric: tabular-nums; }
+.orbit-load-high .orbit-day-count { color: var(--amber); }
+.orbit-load-medium .orbit-day-count { color: var(--accent); }
+.orbit-detail { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border-soft); }
+.orbit-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.orbit-detail-heading .section-kicker { display: block; margin-bottom: 2px; font-size: 8px; }
+.orbit-detail-heading .title-3 { font-size: 13px; line-height: 18px; }
+.orbit-detail-count { color: var(--subtle); font-size: 10px; line-height: 14px; }
+.orbit-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 4px 14px; margin-top: 7px; }
+.orbit-item { display: flex; min-width: 0; align-items: flex-start; gap: 8px; padding: 5px 0; }
+.orbit-item > i { margin-top: 5px; }
+.orbit-item > div { display: grid; min-width: 0; gap: 1px; }
+.orbit-item strong { overflow-wrap: anywhere; color: var(--text); font-size: 10px; line-height: 14px; font-weight: 500; }
+.orbit-item span { color: var(--subtle); font-size: 9px; line-height: 13px; }
+.orbit-empty { margin: 7px 0 1px; color: var(--subtle); font-size: 10px; line-height: 15px; }
+
+@media (max-width: 620px) {
+  .orbit-panel { margin-bottom: 19px; padding: 15px 13px 12px; }
+  .orbit-days { gap: 3px; }
+  .orbit-day { min-height: 70px; gap: 2px; padding: 6px 1px 4px; border-radius: 8px; }
+  .orbit-day-weekday { font-size: 8px; }
+  .orbit-day-number { font-size: 14px; }
+  .orbit-day-indicators { gap: 2px; }
+  .orbit-day-indicators i { width: 4px; height: 4px; }
+  .orbit-items { grid-template-columns: minmax(0, 1fr); }
+}

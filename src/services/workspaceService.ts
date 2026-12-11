@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import type { EventInput, MilestoneInput, ProjectInput, TaskInput, UserPreferences, WorkspaceData } from '../types'
+import type { DailyFocusSlots, EventInput, MilestoneInput, ProjectInput, TaskInput, UserPreferences, WorkspaceData } from '../types'
 import type { Database } from '../lib/database.types'
 
 type Tables = Database['public']['Tables']
@@ -47,7 +47,7 @@ export const workspaceService = {
       db.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
     ])
     fail(projects.error); fail(tasks.error); fail(events.error); fail(milestones.error); fail(profile.error); fail(preferences.error)
-    return { data: mapRows(projects.data ?? [], tasks.data ?? [], events.data ?? [], milestones.data ?? [], profile.data, fallback), preferences: preferences.data ? { theme: preferences.data.theme, compactMode: preferences.data.compact_mode, suggestionsEnabled: preferences.data.suggestions_enabled } : null }
+    return { data: mapRows(projects.data ?? [], tasks.data ?? [], events.data ?? [], milestones.data ?? [], profile.data, fallback), preferences: preferences.data ? { theme: preferences.data.theme, compactMode: preferences.data.compact_mode, suggestionsEnabled: preferences.data.suggestions_enabled } : null, focus: preferences.data ? { date: preferences.data.focus_date, slots: preferences.data.focus_slots } : null }
   },
   async createTask(userId: string, input: TaskInput) { const { error } = await client().from('tasks').insert({ user_id: userId, title: input.title, description: input.description, priority: input.priority, due_date: input.due, project_id: input.projectId ?? null, is_completed: false }); fail(error) },
   async updateTask(userId: string, id: string, input: TaskInput) { const { error } = await client().from('tasks').update({ title: input.title, description: input.description, priority: input.priority, due_date: input.due, project_id: input.projectId ?? null }).eq('user_id', userId).eq('id', id); fail(error) },
@@ -69,5 +69,24 @@ export const workspaceService = {
   async updateMilestone(userId: string, id: string, input: MilestoneInput) { const { error } = await client().from('project_milestones').update({ project_id: input.projectId, title: input.title, description: input.description, due_date: input.dueDate, position: input.position }).eq('user_id', userId).eq('id', id); fail(error) },
   async toggleMilestone(userId: string, id: string, isCompleted: boolean) { const { error } = await client().from('project_milestones').update({ is_completed: isCompleted }).eq('user_id', userId).eq('id', id); fail(error) },
   async deleteMilestone(userId: string, id: string) { const { error } = await client().from('project_milestones').delete().eq('user_id', userId).eq('id', id); fail(error) },
-  async savePreferences(userId: string, input: UserPreferences) { const { error } = await client().from('user_preferences').upsert({ user_id: userId, theme: input.theme, compact_mode: input.compactMode, suggestions_enabled: input.suggestionsEnabled }, { onConflict: 'user_id' }); fail(error) },
+  async savePreferences(userId: string, input: UserPreferences) {
+    const db = client()
+    const values = { theme: input.theme, compact_mode: input.compactMode, suggestions_enabled: input.suggestionsEnabled }
+    const { data, error } = await db.from('user_preferences').update(values).eq('user_id', userId).select('user_id').maybeSingle()
+    fail(error)
+    if (!data) {
+      const { error: insertError } = await db.from('user_preferences').insert({ user_id: userId, ...values, focus_date: null, focus_slots: { mustDo: null, shouldDo: null, couldDo: null } })
+      fail(insertError)
+    }
+  },
+  async saveDailyFocus(userId: string, date: string, slots: DailyFocusSlots, preferences: UserPreferences) {
+    const db = client()
+    const values = { focus_date: date, focus_slots: slots }
+    const { data, error } = await db.from('user_preferences').update(values).eq('user_id', userId).select('user_id').maybeSingle()
+    fail(error)
+    if (!data) {
+      const { error: insertError } = await db.from('user_preferences').insert({ user_id: userId, theme: preferences.theme, compact_mode: preferences.compactMode, suggestions_enabled: preferences.suggestionsEnabled, ...values })
+      fail(insertError)
+    }
+  },
 }

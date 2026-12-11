@@ -6,7 +6,7 @@ type ProjectRow = Timestamps & { id: string; user_id: string; name: string; desc
 type TaskRow = Timestamps & { id: string; user_id: string; project_id: string | null; title: string; description: string; priority: string; due_date: string | null; is_completed: boolean }
 type EventRow = Timestamps & { id: string; user_id: string; project_id: string | null; title: string; event_date: string; event_time: string; color: string; detail: string }
 type MilestoneRow = Timestamps & { id: string; user_id: string; project_id: string; title: string; description: string; due_date: string | null; is_completed: boolean; position: number }
-type PreferenceRow = Timestamps & { user_id: string; theme: string; compact_mode: boolean; suggestions_enabled: boolean }
+type PreferenceRow = Timestamps & { user_id: string; theme: string; compact_mode: boolean; suggestions_enabled: boolean; focus_date: string | null; focus_slots: Json }
 type ProfileRow = Timestamps & { id: string; email: string; display_name: string | null }
 
 export type Database = { public: { Tables: {

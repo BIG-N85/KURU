@@ -6,11 +6,11 @@
 KURU is a personalized, AI assisted productivity and information platform intended to bring tasks, projects, events, useful information, and a daily briefing into one workspace. It is also an AP Computer Science Principles project that should show clear programming and problem solving.
 
 ## Current scope
-The app has a responsive shell and Dashboard, Tasks, Projects, Calendar, Discover, and Settings pages. Tasks, projects, events, and milestones support user-scoped create, view, edit, and confirmed delete flows. Tasks and milestones can be completed or reopened. Calendar deadlines and milestones are derived from their source records. Search, filters, account preferences, and responsive navigation remain available.
+The app has a responsive shell and Dashboard, Tasks, Projects, Calendar, Discover, and Settings pages. The Dashboard includes KURU Focus: three date-specific daily priority slots, task-backed completion, daily progress, and transparent suggestions derived from task deadlines, task priority, events, and milestones. Tasks, projects, events, and milestones support user-scoped create, view, edit, and confirmed delete flows. Tasks and milestones can be completed or reopened. Calendar deadlines and milestones are derived from their source records. Search, filters, account preferences, and responsive navigation remain available.
 
 Supabase handles email and password authentication, email confirmation, password recovery, and sign out. Auth sessions persist in the browser. The client reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; it does not contain a service role or secret key.
 
-Tasks, projects, and calendar events are loaded and saved per authenticated user in the existing Supabase schema. Task deadlines and project milestones appear on the calendar as derived items. Theme, compact mode, and suggestions preferences are stored in user_preferences. The daily briefing and discovery content are illustrative and do not use AI or external sources.
+Tasks, projects, calendar events, and KURU Focus priorities are loaded and saved per authenticated user in the existing Supabase schema. Focus stores the user's local calendar date and selected task IDs in that user's existing user_preferences row. Task completion remains on the source task record. Task deadlines and project milestones appear on the calendar as derived items. Theme, compact mode, and suggestions preferences are stored in user_preferences. Recommendations use deterministic local rules and do not modify tasks. The daily briefing and discovery content are illustrative and do not use AI or external sources.
 
 ## Technology
 - React and TypeScript

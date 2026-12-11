@@ -1,16 +1,18 @@
-import { ArrowLeft, ArrowRight, Bell, BookOpen, CalendarBlank, CaretLeft, CaretRight, CheckCircle, Clock, Compass, FolderOpen, Lightbulb, MagnifyingGlass, Plus, SignOut, Sparkle, SunHorizon, Trash, PencilSimple, Flag } from '@phosphor-icons/react'
+import { ArrowLeft, ArrowRight, Bell, BookOpen, CalendarBlank, CaretLeft, CaretRight, Check, CheckCircle, Clock, Compass, FolderOpen, Lightbulb, MagnifyingGlass, Plus, SignOut, Sparkle, SunHorizon, Trash, PencilSimple, Flag, X } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import type { CalendarEvent, Milestone, Project, Task } from '../types'
+import type { CalendarEvent, DailyFocusSlots, FocusSlotKey, Milestone, Project, Task } from '../types'
 import { AddButton, EmptyState, ProjectCard, TaskRow } from '../components/Ui'
 import { Field, Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Orbit } from '../components/Orbit'
+import { focusSlotKeys, focusSlotLabels, localDateKey, recommendTasks, updateFocusSlot } from '../focus/focusUtils'
 
 type PageProps = {
   tasks: Task[]
   projects: Project[]
   events: CalendarEvent[]
-  onToggleTask: (id: string) => void
+  onToggleTask: (id: string, announceSuccess?: boolean) => void
   onAddTask: (task: Omit<Task, 'id' | 'done'>) => Promise<void>
   onUpdateTask: (id: string, task: Omit<Task, 'id' | 'done'>) => Promise<void>
   onDeleteTask: (id: string) => Promise<void>
@@ -25,6 +27,8 @@ type PageProps = {
   onToggleMilestone: (id: string, completed: boolean) => Promise<void>
   onDeleteMilestone: (id: string) => Promise<void>
   milestones: Milestone[]
+  focusSlots: DailyFocusSlots
+  onSaveDailyFocus: (date: string, slots: DailyFocusSlots) => Promise<void>
   onTheme: (theme: 'light' | 'dark' | 'system') => void
   theme: string
   compact: boolean
@@ -91,7 +95,62 @@ function EventForm({ onSave, onClose, initialDate, event: initialEvent, projects
   return <Modal title={initialEvent ? 'Edit event' : 'Create an event'} onClose={onClose} onSubmit={submit} submitLabel={initialEvent ? 'Save changes' : 'Add event'} busy={saving}><div className="form-fields"><Field label="Event name"><input name="title" required autoFocus defaultValue={initialEvent?.title} placeholder="What is happening?" /></Field><div className="field-grid"><Field label="Date"><input name="date" type="date" defaultValue={initialEvent?.date ?? initialDate} required /></Field><Field label="Time"><input name="time" defaultValue={initialEvent?.time ?? 'All day'} placeholder="3:30 PM or All day" /></Field></div><div className="field-grid"><Field label="Color"><select name="color" defaultValue={initialEvent?.color ?? 'blue'}><option value="blue">Blue</option><option value="green">Green</option><option value="violet">Violet</option><option value="amber">Amber</option></select></Field><Field label="Project"><select name="projectId" defaultValue={initialEvent?.projectId ?? ''}><option value="">No project</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select></Field></div><Field label="Details"><input name="detail" defaultValue={initialEvent?.detail} placeholder="Location or notes" /></Field></div></Modal>
 }
 
-export function DashboardPage({ tasks, projects, events, onToggleTask, onAddTask, onUpdateTask, suggestions, displayName }: PageProps) {
+function DailyFocus({ tasks, projects, events, milestones, focusSlots, onSaveDailyFocus, onToggleTask, displayName, suggestions: showSuggestions }: Pick<PageProps, 'tasks' | 'projects' | 'events' | 'milestones' | 'focusSlots' | 'onSaveDailyFocus' | 'onToggleTask' | 'displayName' | 'suggestions'>) {
+  const [pickerSlot, setPickerSlot] = useState<FocusSlotKey | null>(null)
+  const [pickerTaskId, setPickerTaskId] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [localError, setLocalError] = useState<string | null>(null)
+  const today = new Date()
+  const taskById = new Map(tasks.map((task) => [task.id, task]))
+  const selectedIds = focusSlotKeys.map((key) => focusSlots[key]).filter((id): id is string => Boolean(id && taskById.has(id)))
+  const selected = focusSlotKeys.map((key) => ({ key, task: focusSlots[key] ? taskById.get(focusSlots[key]!) : undefined }))
+  const completedCount = selected.filter(({ task }) => task?.done).length
+  const progress = selected.length ? Math.round(completedCount / selected.length * 100) : 0
+  const suggestions = recommendTasks(tasks, projects, events, milestones, selectedIds).slice(0, 3)
+  const greeting = today.getHours() < 12 ? 'Good morning' : today.getHours() < 17 ? 'Good afternoon' : 'Good evening'
+
+  const persistSlots = async (next: DailyFocusSlots) => {
+    setLocalError(null); setSaving(true)
+    try { await onSaveDailyFocus(localDateKey(), next); return true }
+    catch { setLocalError('Your daily priorities could not be saved. Please try again.'); return false }
+    finally { setSaving(false) }
+  }
+  const openPicker = (key: FocusSlotKey) => {
+    const available = tasks.some((task) => (!task.done || task.id === focusSlots[key]) && focusSlotKeys.every((other) => other === key || focusSlots[other] !== task.id))
+    setLocalError(null)
+    if (!available) { setLocalError('Add another open task from Tasks before choosing or replacing a priority.'); return }
+    setPickerSlot(key); setPickerTaskId(focusSlots[key] ?? '')
+  }
+  const savePickedTask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!pickerSlot || !pickerTaskId) return
+    const next = updateFocusSlot(focusSlots, pickerSlot, pickerTaskId)
+    if (await persistSlots(next)) setPickerSlot(null)
+  }
+  const addSuggestion = (id: string) => {
+    const openSlot = focusSlotKeys.find((key) => !focusSlots[key])
+    if (openSlot) void persistSlots(updateFocusSlot(focusSlots, openSlot, id))
+  }
+  const candidates = tasks.filter((task) => !selectedIds.some((id) => id !== (pickerSlot ? focusSlots[pickerSlot] : null) && id === task.id) && (!task.done || task.id === (pickerSlot ? focusSlots[pickerSlot] : null)))
+  const removeTask = (key: FocusSlotKey) => void persistSlots(updateFocusSlot(focusSlots, key, null))
+
+  return <section className="panel focus-panel" aria-labelledby="focus-title">
+    <div className="focus-top"><div><span className="section-kicker">KURU FOCUS · {today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</span><h2 className="heading-5" id="focus-title">{greeting}, {displayName}</h2><p className="caption-2">Choose three things that would make today feel well spent.</p></div><span className="focus-mark"><Flag size={17} /></span></div>
+    <div className="focus-progress"><div className="focus-progress-label"><strong>Daily progress</strong><span>{completedCount} of {selected.length} complete</span></div><div className="progress-track" role="progressbar" aria-label="Daily focus progress" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><span style={{ '--progress': progress / 100 } as React.CSSProperties} /></div></div>
+    <div className="focus-slots">{selected.map(({ key, task }) => <article className={`focus-slot ${task?.done ? 'is-done' : ''}`} key={key}>
+      <div className="focus-slot-label"><span>{focusSlotLabels[key]}</span><span className="focus-slot-index">0{focusSlotKeys.indexOf(key) + 1}</span></div>
+      {task ? <div className="focus-task-row"><button className={`checkmark ${task.done ? 'checked' : ''}`} aria-label={task.done ? `Mark ${task.title} incomplete` : `Complete ${task.title}`} aria-pressed={task.done} disabled={saving} onClick={() => onToggleTask(task.id, false)}>{task.done && <Check size={13} weight="bold" />}</button><div className="focus-task-copy"><strong>{task.title}</strong><span>{task.done ? 'Completed' : `${task.priority} priority${task.dueDate ? ` · Due ${task.due}` : ''}`}</span></div><button className="icon-btn focus-slot-action" aria-label={`Replace ${focusSlotLabels[key]} priority`} disabled={saving} onClick={() => openPicker(key)}><PencilSimple size={15} /></button><button className="icon-btn focus-slot-action" aria-label={`Remove ${focusSlotLabels[key]} priority`} disabled={saving} onClick={() => removeTask(key)}><X size={16} /></button></div> : <button className="focus-empty-slot" disabled={saving} onClick={() => openPicker(key)}><Plus size={16} /><span>Add a task</span></button>}
+    </article>)}</div>
+    {!selected.length && <p className="focus-empty-copy">No priorities yet. Pick one task to give your day a clear starting point.</p>}
+    {localError && <p className="focus-error" role="alert">{localError}</p>}
+    {showSuggestions && <div className="focus-suggestions"><div className="focus-suggestion-heading"><div><span className="section-kicker">SMART SUGGESTIONS</span><p className="caption-2">Based on deadlines, priority, events, and milestones.</p></div><Sparkle size={16} /></div>
+      {suggestions.length ? <div className="focus-suggestion-list">{suggestions.map(({ task, reasons }) => <article className="focus-suggestion" key={task.id}><div><strong>{task.title}</strong><p>{reasons.join(' · ')}</p></div><button className="button button-quiet" aria-label={`Add ${task.title} to daily focus`} disabled={saving || focusSlotKeys.every((key) => Boolean(focusSlots[key]))} onClick={() => addSuggestion(task.id)}><Plus size={15} />Add</button></article>)}</div> : <p className="focus-suggestion-empty">No open task matches the suggestion rules yet. Add a due date, priority, or project connection to see relevant suggestions.</p>}
+    </div>}
+    {pickerSlot && <Modal title={`Choose a ${focusSlotLabels[pickerSlot].toLowerCase()} priority`} onClose={() => setPickerSlot(null)} onSubmit={savePickedTask} submitLabel="Save priority" busy={saving}><div className="form-fields"><Field label="Choose an existing task"><select autoFocus required value={pickerTaskId} onChange={(event) => setPickerTaskId(event.target.value)}><option value="" disabled>Select a task</option>{candidates.map((task) => <option key={task.id} value={task.id}>{task.title}{task.done ? ' · Completed' : ''}</option>)}</select></Field>{!candidates.length && <p className="caption-2">There are no other open tasks to add. Create one from Tasks first.</p>}</div></Modal>}
+  </section>
+}
+
+export function DashboardPage({ tasks, projects, events, milestones, focusSlots, onSaveDailyFocus, onToggleTask, onAddTask, onUpdateTask, suggestions, displayName }: PageProps) {
   const [taskToEdit, setTaskToEdit] = useState<Task | null>(null)
   const [showTaskForm, setShowTaskForm] = useState(false)
   const navigate = useNavigate()
@@ -101,8 +160,11 @@ export function DashboardPage({ tasks, projects, events, onToggleTask, onAddTask
   const openTasks = todayTasks.filter((task) => !task.done)
   const todayEvents = events.filter((event) => event.date === todayKey)
   return <div className="dashboard-page">
-    <div className="dashboard-heading"><div><div className="eyebrow">{today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</div><h1 className="heading-3">Good day, {displayName} <span className="greeting-icon">✳</span></h1><p className="body-6">A little clarity for a full day.</p></div><button className="button button-primary" onClick={() => setShowTaskForm(true)}><Plus size={17} />Quick add</button></div>
+    <div className="dashboard-heading"><div><div className="eyebrow">{today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</div><h1 className="heading-3">Your day, in focus <span className="greeting-icon">✳</span></h1><p className="body-6">A little clarity for a full day.</p></div><button className="button button-primary" onClick={() => setShowTaskForm(true)}><Plus size={17} />Quick add</button></div>
+    <DailyFocus tasks={tasks} projects={projects} events={events} milestones={milestones} focusSlots={focusSlots} onSaveDailyFocus={onSaveDailyFocus} onToggleTask={onToggleTask} displayName={displayName} suggestions={suggestions} />
     <section className="briefing-card" aria-labelledby="briefing-title"><div className="briefing-top"><div className="briefing-label"><span className="briefing-icon"><Sparkle size={16} weight="fill" /></span><span className="caption-3">YOUR DAILY BRIEFING</span></div><span className="briefing-date">02 <small>DEC</small></span></div><div className="briefing-content"><div><h2 id="briefing-title" className="heading-4">A steady start is within reach.</h2><p className="briefing-copy">Your lab report is the main thing to finish today. The study group gives you a good window to check your notes together.</p></div><div className="briefing-focus"><span className="focus-ring"><Clock size={17} /></span><span><strong>2 hours</strong><small>of focus time</small></span></div></div><div className="briefing-bottom"><span className="briefing-status"><i />Plan with a clear head</span><button className="text-action" onClick={() => setShowTaskForm(true)}>Plan my day<ArrowRight size={15} /></button></div></section>
+
+    <Orbit tasks={tasks} projects={projects} events={events} milestones={milestones} />
 
     <div className="dashboard-grid"><div className="dashboard-main">
       <section className="panel task-panel dashboard-tasks"><div className="section-heading"><div><span className="section-kicker">YOUR PRIORITIES</span><h2 className="heading-5">Today’s tasks <span className="heading-count">{openTasks.length}</span></h2></div><button className="text-action" onClick={() => navigate('/tasks')}>All tasks<ArrowRight size={15} /></button></div><div className="task-list">{todayTasks.length ? todayTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggleTask} onEdit={() => setTaskToEdit(task)} compact />) : <EmptyState icon={<CheckCircle size={24} />} title="All caught up" body="You have no tasks due today." />}</div><button className="add-inline" onClick={() => setShowTaskForm(true)}><Plus size={16} />Add a task</button></section>
