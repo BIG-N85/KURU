@@ -1,0 +1,37 @@
+{
+  "name": "KURU — Your world. One command center.",
+  "short_name": "KURU",
+  "description": "Your world. One command center.",
+  "start_url": "/KURU/",
+  "scope": "/KURU/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#090b10",
+  "background_color": "#090b10",
+  "icons": [
+    {
+      "src": "icons/kuru-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/kuru-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/kuru-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/kuru-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
